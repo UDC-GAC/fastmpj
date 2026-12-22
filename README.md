@@ -1,5 +1,12 @@
 # FastMPJ
 
+[![Latest release](https://img.shields.io/github/v/release/UDC-GAC/fastmpj)](https://github.com/UDC-GAC/fastmpj/releases/latest)
+[![License: GPL-3.0-or-later](https://img.shields.io/badge/license-GPL--3.0--or--later-blue)](LICENSE)
+[![Build](https://github.com/UDC-GAC/fastmpj/actions/workflows/build.yml/badge.svg?branch=main)](https://github.com/UDC-GAC/fastmpj/actions/workflows/build.yml?query=branch%3Amain)
+[![Native](https://github.com/UDC-GAC/fastmpj/actions/workflows/native.yml/badge.svg?branch=main)](https://github.com/UDC-GAC/fastmpj/actions/workflows/native.yml?query=branch%3Amain)
+[![Quality](https://github.com/UDC-GAC/fastmpj/actions/workflows/quality.yml/badge.svg?branch=main)](https://github.com/UDC-GAC/fastmpj/actions/workflows/quality.yml?query=branch%3Amain)
+[![CodeQL](https://github.com/UDC-GAC/fastmpj/actions/workflows/codeql.yml/badge.svg?branch=main)](https://github.com/UDC-GAC/fastmpj/actions/workflows/codeql.yml?query=branch%3Amain)
+
 FastMPJ is a Java implementation of the Message-Passing Interface (MPI) for High Performance Computing
 (HPC) systems. Applications are written against the mpiJava 1.2 API (package `mpi`) and run on
 shared-memory machines, Ethernet clusters and InfiniBand clusters, with a communication device for each
