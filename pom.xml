@@ -77,6 +77,7 @@
 		<maven.dependency.plugin.version>3.11.0</maven.dependency.plugin.version>
 		<maven.surefire.plugin.version>3.6.1</maven.surefire.plugin.version>
 		<maven.failsafe.plugin.version>3.6.1</maven.failsafe.plugin.version>
+		<maven.help.plugin.version>3.6.0</maven.help.plugin.version>
 		<!--
 			JUnit 5 runs on Java 8 or later. The tests run in the JVM of the build, so this keeps the whole build,
 			integration tests included, working on Java 11 (JUnit 6 needs Java 17).
@@ -174,6 +175,12 @@
 
 		<pluginManagement>
 			<plugins>
+				<!-- Pinned: the workflows run help:evaluate, and without a version Maven asks the repository for one each time -->
+				<plugin>
+					<groupId>org.apache.maven.plugins</groupId>
+					<artifactId>maven-help-plugin</artifactId>
+					<version>${maven.help.plugin.version}</version>
+				</plugin>
 				<plugin>
 					<groupId>org.apache.maven.plugins</groupId>
 					<artifactId>maven-compiler-plugin</artifactId>
