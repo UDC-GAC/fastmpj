@@ -1,0 +1,131 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<project xmlns="http://maven.apache.org/POM/4.0.0" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+	xsi:schemaLocation="http://maven.apache.org/POM/4.0.0 http://maven.apache.org/xsd/maven-4.0.0.xsd">
+	<modelVersion>4.0.0</modelVersion>
+
+	<parent>
+		<groupId>es.udc.gac</groupId>
+		<artifactId>fastmpj</artifactId>
+		<version>2.0.0</version>
+	</parent>
+
+	<artifactId>fastmpj-dist</artifactId>
+	<packaging>pom</packaging>
+	<name>FastMPJ distribution</name>
+	<description>Binary distribution of FastMPJ (tar.gz and zip)</description>
+
+	<!--
+		The jars are dependencies of this module (instead of files taken from the target
+		directories of the others) so that the reactor builds them first. The assembly
+		renames them, because the runtime looks for them without version: see bin.xml.
+	-->
+	<dependencies>
+		<dependency>
+			<groupId>es.udc.gac</groupId>
+			<artifactId>fastmpj-runtime</artifactId>
+			<version>${project.version}</version>
+		</dependency>
+		<dependency>
+			<groupId>es.udc.gac</groupId>
+			<artifactId>fastmpj-examples</artifactId>
+			<version>${project.version}</version>
+		</dependency>
+		<!-- Optional at run time (only for -cpu-bind and -display-binding), but it is shipped -->
+		<dependency>
+			<groupId>es.udc.gac</groupId>
+			<artifactId>jhwloc</artifactId>
+		</dependency>
+		<dependency>
+			<groupId>es.udc.gac</groupId>
+			<artifactId>fastmpj-core</artifactId>
+			<version>${project.version}</version>
+			<classifier>javadoc</classifier>
+		</dependency>
+		<dependency>
+			<groupId>es.udc.gac</groupId>
+			<artifactId>fastmpj-core</artifactId>
+			<version>${project.version}</version>
+			<classifier>mpj</classifier>
+		</dependency>
+		<dependency>
+			<groupId>es.udc.gac</groupId>
+			<artifactId>fastmpj-core</artifactId>
+			<version>${project.version}</version>
+			<classifier>xxdev</classifier>
+		</dependency>
+		<!-- One module per device (devices/): the distribution renames each jar to lib/<device>.jar -->
+		<dependency>
+			<groupId>es.udc.gac</groupId>
+			<artifactId>fastmpj-niodev</artifactId>
+			<version>${project.version}</version>
+		</dependency>
+		<dependency>
+			<groupId>es.udc.gac</groupId>
+			<artifactId>fastmpj-ibvdev</artifactId>
+			<version>${project.version}</version>
+		</dependency>
+		<dependency>
+			<groupId>es.udc.gac</groupId>
+			<artifactId>fastmpj-mxdev</artifactId>
+			<version>${project.version}</version>
+		</dependency>
+		<dependency>
+			<groupId>es.udc.gac</groupId>
+			<artifactId>fastmpj-mxmdev</artifactId>
+			<version>${project.version}</version>
+		</dependency>
+		<dependency>
+			<groupId>es.udc.gac</groupId>
+			<artifactId>fastmpj-psmdev</artifactId>
+			<version>${project.version}</version>
+		</dependency>
+		<dependency>
+			<groupId>es.udc.gac</groupId>
+			<artifactId>fastmpj-ugnidev</artifactId>
+			<version>${project.version}</version>
+		</dependency>
+		<dependency>
+			<groupId>es.udc.gac</groupId>
+			<artifactId>fastmpj-mpidev</artifactId>
+			<version>${project.version}</version>
+		</dependency>
+		<dependency>
+			<groupId>es.udc.gac</groupId>
+			<artifactId>fastmpj-smdev-unshared</artifactId>
+			<version>${project.version}</version>
+		</dependency>
+		<dependency>
+			<groupId>es.udc.gac</groupId>
+			<artifactId>fastmpj-smdev-shared</artifactId>
+			<version>${project.version}</version>
+		</dependency>
+	</dependencies>
+
+	<build>
+		<plugins>
+			<plugin>
+				<groupId>org.apache.maven.plugins</groupId>
+				<artifactId>maven-assembly-plugin</artifactId>
+				<version>${maven.assembly.plugin.version}</version>
+				<executions>
+					<execution>
+						<id>make-distribution</id>
+						<phase>package</phase>
+						<goals>
+							<goal>single</goal>
+						</goals>
+						<configuration>
+							<descriptors>
+								<descriptor>src/main/assembly/bin.xml</descriptor>
+							</descriptors>
+							<finalName>fastmpj-${project.version}</finalName>
+							<appendAssemblyId>true</appendAssemblyId>
+							<!-- tar.gz and zip are produced from the same descriptor -->
+							<tarLongFileMode>posix</tarLongFileMode>
+						</configuration>
+					</execution>
+				</executions>
+			</plugin>
+		</plugins>
+	</build>
+</project>

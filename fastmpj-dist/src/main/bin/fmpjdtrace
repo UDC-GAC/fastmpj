@@ -1,0 +1,5 @@
+#!/bin/sh
+
+. "$(dirname "$(readlink -f "$0")")/fmpj-env.sh"
+
+fmpj_java es.udc.gac.fastmpj.runtime.FMPJ trace "$@"

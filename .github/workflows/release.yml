@@ -1,0 +1,211 @@
+name: Release
+
+# Pushing a tag v<version> builds the archives and leaves a DRAFT release; nothing is published by itself. The author reads the
+# draft, checks that the Build run of the same tag is green (it adds the MPI programs on a tag) and publishes it by hand.
+#
+# The tag must be v + the version of the pom, and that version cannot be a SNAPSHOT: set it (mvn versions:set) and commit before
+# tagging. Without the tag, the "Run workflow" button is a dry run on the selected branch: the same build and checks, the files
+# are kept as a workflow artifact, no release and no Pages.
+#
+# GitHub Pages: the javadoc is published only if the variable PUBLISH_PAGES of the repository is "true" (and Pages is enabled
+# there with "GitHub Actions" as the source). Neither is set by default.
+on:
+  push:
+    tags: ["v*"]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: release-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  package:
+    name: Build the archives
+    # Not ubuntu-latest: the tests of jhwloc are run on 24.04 and 22.04 only, and "latest" moves under us (it was 26.04 on 2026-11-15)
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    outputs:
+      version: ${{ steps.version.outputs.version }}
+    steps:
+      - uses: actions/checkout@v7
+
+      # The lowest JDK that is supported: the classes are compiled with --release 11 anyway
+      - uses: actions/setup-java@v5
+        with:
+          distribution: temurin
+          java-version: 11
+          cache: maven
+
+      - name: Install hwloc
+        run: sudo apt-get update && sudo apt-get install -y --no-install-recommends libhwloc-dev
+
+      # As in build.yml: jhwloc is not in Maven Central, and its makefile always asks for HWLOC_HOME
+      - name: Install jhwloc
+        env:
+          HWLOC_HOME: /usr
+        run: |
+          version=$(mvn -B -q help:evaluate -Dexpression=jhwloc.version -DforceStdout)
+          if [ -d "$HOME/.m2/repository/es/udc/gac/jhwloc/$version" ]; then
+            echo "jhwloc $version is already in ~/.m2"
+          else
+            git clone --depth 1 --branch "v$version" https://github.com/UDC-GAC/jhwloc.git "$RUNNER_TEMP/jhwloc"
+            mvn -B -f "$RUNNER_TEMP/jhwloc/pom.xml" install
+          fi
+
+      # The tag comes through the environment, not through ${{ }} in the script, because a tag name is free text
+      - name: Check the version
+        id: version
+        env:
+          EVENT: ${{ github.event_name }}
+          TAG: ${{ github.ref_name }}
+        run: |
+          version=$(mvn -B -q help:evaluate -Dexpression=project.version -DforceStdout)
+          echo "version=$version" >> "$GITHUB_OUTPUT"
+          echo "The pom says $version"
+          if [ "$EVENT" = "push" ]; then
+            if [ "$TAG" != "v$version" ]; then
+              echo "::error::The tag is $TAG but the version of the pom is $version: it must be v$version"
+              exit 1
+            fi
+            case "$version" in
+              *-SNAPSHOT) echo "::error::$version is a SNAPSHOT: set the version of the release and commit it before tagging"; exit 1 ;;
+            esac
+          else
+            echo "Dry run: the tag and the SNAPSHOT are not checked"
+          fi
+
+      # The notes of the release are the section of the changelog of this version. A pre-release (2.0.0-rc.2) falls back to the section
+      # of the release that it prepares ([2.0.0]) and then to [Unreleased].
+      - name: Release notes
+        env:
+          EVENT: ${{ github.event_name }}
+          VERSION: ${{ steps.version.outputs.version }}
+        run: |
+          section() { awk -v h="## [$1]" 'index($0, h) == 1 { found = 1; next } found && /^## / { exit } found' CHANGELOG.md; }
+          section "$VERSION" > notes-body.md
+          case "$VERSION" in
+            *-*)
+              [ -s notes-body.md ] || section "${VERSION%%-*}" > notes-body.md
+              [ -s notes-body.md ] || section "Unreleased" > notes-body.md ;;
+          esac
+          if [ ! -s notes-body.md ]; then
+            if [ "$EVENT" = "push" ]; then
+              echo "::error::CHANGELOG.md has no section '## [$VERSION]': rename [Unreleased] and commit it before tagging"
+              exit 1
+            fi
+            echo "::warning::CHANGELOG.md has no section '## [$VERSION]' (dry run, so it is not an error)"
+            echo "(no section in the changelog)" > notes-body.md
+          fi
+          {
+            cat notes-body.md
+            echo
+            echo "Check a download with \`sha256sum -c SHA256SUMS\`."
+          } > notes.md
+          cat notes.md
+
+      # Tests are not run here: build.yml runs them on the same tag, and the release is a draft until the author has seen that.
+      # -DskipTests alone skips only the unit tests: the integration tests of fastmpj-it need -DskipITs (they took 9 minutes).
+      - name: Build the archives
+        run: mvn -B clean verify -DskipTests -DskipITs -Dfastmpj.failOnWarning=true
+
+      # fmpjrun exits with 0 even if a rank fails, so the output is what is judged
+      - name: Run an example from the archive
+        env:
+          VERSION: ${{ steps.version.outputs.version }}
+        run: |
+          home=$(mktemp -d)
+          tar -xzf "fastmpj-dist/target/fastmpj-$VERSION-bin.tar.gz" -C "$home"
+          export FMPJ_HOME="$home/fastmpj-$VERSION"
+          "$FMPJ_HOME/bin/fmpjrun" -np 2 -dev niodev -cp "$FMPJ_HOME/lib/mpj-examples.jar" \
+            -class es.udc.gac.fastmpj.examples.HelloWorld 2>&1 | tee hello.out
+          grep -q 'Hello World from 0 of 2' hello.out
+          grep -q 'Hello World from 1 of 2' hello.out
+
+      - name: Checksums and files to publish
+        env:
+          VERSION: ${{ steps.version.outputs.version }}
+        run: |
+          mkdir release-files
+          cp "fastmpj-dist/target/fastmpj-$VERSION-bin.tar.gz" "fastmpj-dist/target/fastmpj-$VERSION-bin.zip" notes.md release-files/
+          cd release-files
+          sha256sum "fastmpj-$VERSION-bin.tar.gz" "fastmpj-$VERSION-bin.zip" > SHA256SUMS
+          sha256sum -c SHA256SUMS
+          ls -l
+
+      # The javadoc jar is a zip of the site
+      - name: Javadoc for the site
+        env:
+          VERSION: ${{ steps.version.outputs.version }}
+        run: unzip -q "fastmpj-core/target/fastmpj-core-$VERSION-javadoc.jar" -d javadoc
+
+      - uses: actions/upload-artifact@v7
+        with:
+          name: release-files
+          path: release-files/
+          if-no-files-found: error
+          retention-days: 14
+
+      - uses: actions/upload-artifact@v7
+        with:
+          name: javadoc
+          path: javadoc/
+          if-no-files-found: error
+          retention-days: 14
+
+  release:
+    name: Draft release
+    needs: package
+    if: github.event_name == 'push'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@v8
+        with:
+          name: release-files
+          path: release-files
+
+      # Always a draft. A version with a hyphen (2.0.0-rc.1) is marked as a pre-release.
+      - name: Create the draft
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+          TAG: ${{ github.ref_name }}
+          VERSION: ${{ needs.package.outputs.version }}
+        run: |
+          flags=""
+          case "$VERSION" in
+            *-*) flags="--prerelease" ;;
+          esac
+          cd release-files
+          gh release create "$TAG" --draft --verify-tag $flags --title "FastMPJ $VERSION" --notes-file notes.md \
+            "fastmpj-$VERSION-bin.tar.gz" "fastmpj-$VERSION-bin.zip" SHA256SUMS
+
+  pages:
+    name: Javadoc on GitHub Pages
+    needs: package
+    if: github.event_name == 'push' && vars.PUBLISH_PAGES == 'true'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    permissions:
+      pages: write
+      id-token: write
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    steps:
+      - uses: actions/download-artifact@v8
+        with:
+          name: javadoc
+          path: javadoc
+
+      - uses: actions/upload-pages-artifact@v5
+        with:
+          path: javadoc
+
+      - id: deployment
+        uses: actions/deploy-pages@v5

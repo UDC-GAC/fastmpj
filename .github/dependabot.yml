@@ -1,0 +1,29 @@
+version: 2
+updates:
+  # actions/checkout, actions/setup-java... of the workflows
+  - package-ecosystem: github-actions
+    directory: /
+    schedule:
+      interval: monthly
+    groups:
+      github-actions:
+        patterns: ["*"]
+
+  # Plugin and library versions are properties of the root pom.xml
+  - package-ecosystem: maven
+    directory: /
+    schedule:
+      interval: monthly
+    groups:
+      maven:
+        patterns: ["*"]
+    ignore:
+      # The tests run in the JVM of the build, and JUnit 6 needs Java 17 while FastMPJ supports Java 11
+      - dependency-name: "org.junit:junit-bom"
+        update-types: ["version-update:semver-major"]
+      - dependency-name: "org.junit.jupiter:junit-jupiter"
+        update-types: ["version-update:semver-major"]
+      - dependency-name: "org.junit.platform:junit-platform-launcher"
+        update-types: ["version-update:semver-major"]
+      # Not in Maven Central: the version is followed by hand (docs/native-build.md)
+      - dependency-name: "es.udc.gac:jhwloc"

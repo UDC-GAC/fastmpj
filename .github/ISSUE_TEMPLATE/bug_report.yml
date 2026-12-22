@@ -1,0 +1,76 @@
+name: Bug report
+description: Something does not work, or works differently from what the documentation says.
+labels: [bug]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Thank you for the report. For a security problem do not open an issue: see SECURITY.md.
+  - type: textarea
+    id: version
+    attributes:
+      label: Output of `fmpjrun -v`
+      description: It shows the FastMPJ version, the installation, the Java and the operating system.
+      render: text
+    validations:
+      required: true
+  - type: input
+    id: java
+    attributes:
+      label: Java version and vendor
+      description: The output of `java -version`, in one line.
+    validations:
+      required: true
+  - type: input
+    id: os
+    attributes:
+      label: Operating system
+      description: Distribution and version (or Windows version), and the architecture.
+    validations:
+      required: true
+  - type: dropdown
+    id: device
+    attributes:
+      label: Device (`-dev`)
+      options: [niodev, smdev, mpidev, ibvdev, mxdev, mxmdev, psmdev, ugnidev, other]
+    validations:
+      required: true
+  - type: input
+    id: network
+    attributes:
+      label: Network or interconnect
+      description: For example Ethernet, InfiniBand (HCA and driver), or none (a single node).
+  - type: dropdown
+    id: bootstrap
+    attributes:
+      label: How the daemons were started (`fmpjBootstrap`)
+      options: [not used (single node, no daemons), ssh, slurm, ge, pbs, torque, wmi, manual, other]
+    validations:
+      required: true
+  - type: textarea
+    id: command
+    attributes:
+      label: Exact command line
+      description: The command you ran, with all its options, and the number of nodes and processes.
+      render: shell
+    validations:
+      required: true
+  - type: textarea
+    id: expected
+    attributes:
+      label: What you expected and what happened
+    validations:
+      required: true
+  - type: textarea
+    id: reproduce
+    attributes:
+      label: Smallest program or steps that reproduce it
+      description: A short program that fails is the most useful thing.
+  - type: textarea
+    id: log
+    attributes:
+      label: Output and log
+      description: |
+        The output of the failing run. If you can, set `fmpjLogLevel=debug` in `conf/runtime.properties`
+        and attach the log of the run. Remove anything private; secrets are never logged, but check.
+      render: text

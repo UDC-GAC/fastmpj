@@ -1,0 +1,57 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<project xmlns="http://maven.apache.org/POM/4.0.0" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+	xsi:schemaLocation="http://maven.apache.org/POM/4.0.0 http://maven.apache.org/xsd/maven-4.0.0.xsd">
+	<modelVersion>4.0.0</modelVersion>
+
+	<parent>
+		<groupId>es.udc.gac</groupId>
+		<artifactId>fastmpj-devices</artifactId>
+		<version>2.0.0</version>
+	</parent>
+
+	<artifactId>fastmpj-smdev-shared</artifactId>
+	<name>FastMPJ smdev-shared</name>
+	<description>Shared-memory device (smdev): the classes that all the ranks (threads) of a JVM share</description>
+
+	<dependencies>
+		<dependency>
+			<groupId>org.junit.jupiter</groupId>
+			<artifactId>junit-jupiter</artifactId>
+			<version>${junit.version}</version>
+			<scope>test</scope>
+		</dependency>
+	</dependencies>
+
+	<build>
+		<plugins>
+			<!--
+				lib/smdev-shared.jar is loaded by the system class loader, which is the parent of the class loader that each
+				rank (thread) creates with the unshared jars (xxdev.jar, smdev-unshared.jar...). The classes of this module
+				use the xxdev classes ProcessID, Request, Status, SpinWait, XxDevException and XxDevTruncateException, which
+				all the ranks must see as the same classes (the messages that they exchange carry them), so the jar has its own
+				copy of them: the one of the parent class loader is the one that is used, and xxdev.jar has them too.
+				They are unpacked from the main jar of fastmpj-core, which is packaged before this module.
+			-->
+			<plugin>
+				<groupId>org.apache.maven.plugins</groupId>
+				<artifactId>maven-dependency-plugin</artifactId>
+				<version>${maven.dependency.plugin.version}</version>
+				<executions>
+					<execution>
+						<id>unpack-shared-xxdev-classes</id>
+						<phase>prepare-package</phase>
+						<goals>
+							<goal>unpack-dependencies</goal>
+						</goals>
+						<configuration>
+							<includeArtifactIds>fastmpj-core</includeArtifactIds>
+							<excludeClassifiers>mpj,xxdev,javadoc,sources</excludeClassifiers>
+							<outputDirectory>${project.build.outputDirectory}</outputDirectory>
+							<includes>es/udc/gac/fastmpj/xxdev/ProcessID*.class,es/udc/gac/fastmpj/xxdev/Request*.class,es/udc/gac/fastmpj/xxdev/Status*.class,es/udc/gac/fastmpj/xxdev/SpinWait.class,es/udc/gac/fastmpj/xxdev/XxDevException*.class,es/udc/gac/fastmpj/xxdev/XxDevTruncateException.class</includes>
+						</configuration>
+					</execution>
+				</executions>
+			</plugin>
+		</plugins>
+	</build>
+</project>

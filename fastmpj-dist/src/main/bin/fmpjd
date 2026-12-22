@@ -1,0 +1,20 @@
+#!/bin/sh
+
+. "$(dirname "$(readlink -f "$0")")/fmpj-env.sh"
+
+# The daemon has to outlive the terminal or ssh session that starts it, but it kills its jobs when the
+# JVM is shut down by SIGHUP. A signal that is ignored when a program starts stays ignored in the JVM.
+# The daemon closes its own standard streams once it is ready, so the command that started it can end.
+#
+# A shell gives a background command /dev/null as its standard input, so the standard input of this script, from which the
+# daemon takes its secret when it is given --secret-stdin, is kept in the descriptor 3 and handed over from there.
+if ( : <&0 ) 2>/dev/null; then
+	exec 3<&0
+else
+	exec 3</dev/null
+fi
+
+(
+	trap '' HUP
+	fmpj_java es.udc.gac.fastmpj.runtime.FMPJ daemon "$@" <&3 3<&-
+) &

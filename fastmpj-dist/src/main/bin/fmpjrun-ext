@@ -1,0 +1,216 @@
+#!/usr/bin/env bash
+# Runs a FastMPJ application under an external launcher (mpirun, Cray ALPS aprun). The launcher starts
+# the processes and this script only builds the java command line, so it is run by the launcher:
+#   mpirun -np 4 fmpjrun-ext -spawner mpi -dev mpidev -class es.udc.gac.fastmpj.examples.HelloWorld
+# Unlike the other scripts in this directory it needs bash: the arguments of the JVM and of the
+# application are kept in arrays so that arguments with spaces reach them intact.
+
+. "$(dirname "$(readlink -f "$0")")/fmpj-env.sh"
+
+usage()
+{
+	cat <<'EOF'
+
+########################################################################################
+
+ fmpjrun-ext [OPTIONS] -spawner <value> -class <class_name> | -jar <jar_file> [APP_ARGS]
+
+ Spawner supported values
+  mpi
+	for 'mpirun' spawner
+  alps
+	for 'aprun' spawner (Cray ALPS)
+
+ OPTIONS
+  -dev <arg0>
+	Device to use (default is niodev)
+  -nt <arg0>
+	Number of threads (only for the smdev device, default is 1)
+  -dport <arg0>
+	Initial device port (default is 20000)
+  -psl <arg0>
+	Protocol Switch Limit value in bytes (default is 65536)
+  -cp <arg0>
+	Class path of the application. It can be repeated
+  -h, --help
+	Show this help
+
+  ...any JVM arguments...
+
+ Everything that follows the class or the jar is passed to the application.
+
+ Note: 'FMPJ_HOME' is deduced from the location of this script if it is not set
+
+########################################################################################
+
+EOF
+}
+
+die()
+{
+	echo "fmpjrun-ext: $*" >&2
+	echo "Try 'fmpjrun-ext --help' for more information." >&2
+	exit 1
+}
+
+is_uint()
+{
+	case $1 in
+		''|*[!0-9]*) return 1 ;;
+	esac
+}
+
+# need_value <option> <number of arguments left>: the option needs a value after it.
+need_value()
+{
+	[ "$2" -ge 2 ] || die "option $1 requires a value"
+}
+
+# The path of a file as an absolute one, without resolving symbolic links.
+absolute_path()
+{
+	local dir
+	dir=$(cd "$(dirname "$1")" 2>/dev/null && pwd -P) || return 1
+	printf '%s/%s\n' "${dir%/}" "$(basename "$1")"
+}
+
+if [ $# -eq 0 ]; then
+	usage >&2
+	exit 1
+fi
+
+JVM_ARGS=()
+USER_CLASSPATH=
+SPAWNER=
+DEVICE=niodev
+NTHREADS=1
+DPORT=20000
+PSL=65536
+APP=
+APP_JAR=
+
+# The options of this script end where the application starts, so that the application can use
+# options with the same names.
+while [ $# -gt 0 ]; do
+	case $1 in
+		-h|--help)
+			usage
+			exit 0
+			;;
+		-cp|-classpath)
+			need_value "$1" $#
+			USER_CLASSPATH=${USER_CLASSPATH:+$USER_CLASSPATH:}$2
+			shift 2
+			;;
+		-nt)
+			need_value "$1" $#
+			NTHREADS=$2
+			shift 2
+			;;
+		-spawner)
+			need_value "$1" $#
+			SPAWNER=$2
+			shift 2
+			;;
+		-dev)
+			need_value "$1" $#
+			DEVICE=$2
+			shift 2
+			;;
+		-dport)
+			need_value "$1" $#
+			DPORT=$2
+			shift 2
+			;;
+		-psl)
+			need_value "$1" $#
+			PSL=$2
+			shift 2
+			;;
+		-class)
+			need_value "$1" $#
+			APP=$2
+			shift 2
+			break
+			;;
+		-jar)
+			need_value "$1" $#
+			[ -f "$2" ] || die "$2: jar file not found"
+			APP_JAR=$(absolute_path "$2") || die "$2: jar file not found"
+			APP=$APP_JAR
+			shift 2
+			break
+			;;
+		*)
+			JVM_ARGS+=("$1")
+			shift
+			;;
+	esac
+done
+
+[ -n "$APP" ] || die "you have to specify a class or jar file to be executed"
+[ -n "$SPAWNER" ] || die "you have to specify a spawner to be used"
+
+case $SPAWNER in
+	mpi) ;;
+	alps)
+		[ -x "$FMPJ_HOME/bin/alps-spawner" ] || die "$FMPJ_HOME/bin/alps-spawner not found: it has to be built (see docs/native-build.md)"
+		;;
+	*) die "unknown spawner '$SPAWNER' (valid values are mpi and alps)" ;;
+esac
+
+is_uint "$DPORT" && [ "$DPORT" -ge 1 ] && [ "$DPORT" -le 65535 ] || die "the device port must be between 1 and 65535"
+is_uint "$PSL" || die "the protocol switch limit must be a non-negative integer"
+is_uint "$NTHREADS" && [ "$NTHREADS" -ge 1 ] || die "the number of threads must be an integer >= 1"
+
+LIB=$FMPJ_HOME/lib
+LIBRARY_PATH=$LIB
+if [ -n "${IBVX_HOME:-}" ]; then
+	LIBRARY_PATH=$LIBRARY_PATH:$IBVX_HOME/lib
+fi
+
+# jhwloc is only needed for CPU binding. The examples are always available to the application.
+JHWLOC_JAR=
+EXAMPLES_JAR=
+[ -f "$LIB/jhwloc.jar" ] && JHWLOC_JAR=$LIB/jhwloc.jar
+[ -f "$LIB/mpj-examples.jar" ] && EXAMPLES_JAR=$LIB/mpj-examples.jar
+
+if [ "$DEVICE" = smdev ]; then
+	# The threads of smdev load the application with a class loader of their own, so the
+	# application is not in the class path of the JVM but in user.classpath, which also needs the
+	# working directory.
+	CLASSPATH=$LIB/runtime.jar:$LIB/smdev-shared.jar${JHWLOC_JAR:+:$JHWLOC_JAR}
+	USER_CP=${USER_CLASSPATH:+$USER_CLASSPATH:}${APP_JAR:+$APP_JAR:}$PWD${EXAMPLES_JAR:+:$EXAMPLES_JAR}
+	JVM_ARGS+=(-cp "$CLASSPATH" "-Djava.library.path=$LIBRARY_PATH" "-Duser.classpath=$USER_CP")
+else
+	[ -f "$LIB/$DEVICE.jar" ] || die "$DEVICE: device not found ($LIB/$DEVICE.jar does not exist)"
+	CLASSPATH=$LIB/runtime.jar:$LIB/mpj.jar:$LIB/xxdev.jar:$LIB/$DEVICE.jar
+	CLASSPATH=$CLASSPATH${JHWLOC_JAR:+:$JHWLOC_JAR}${EXAMPLES_JAR:+:$EXAMPLES_JAR}
+	CLASSPATH=$CLASSPATH${APP_JAR:+:$APP_JAR}${USER_CLASSPATH:+:$USER_CLASSPATH}
+	JVM_ARGS+=(-cp "$CLASSPATH" "-Djava.library.path=$LIBRARY_PATH")
+fi
+
+# Open MPI over UCX installs a handler for SIGSEGV in MPI_Init, and HotSpot uses that signal for its own purposes (an implicit
+# null check that finds a null, for instance), so the handler kills the JVM at random (on JDK 17 and 21 every time that a program
+# loads classes after the code has been compiled). A real crash is still reported by the JVM. A value that the user chose is kept.
+export UCX_ERROR_SIGNALS="${UCX_ERROR_SIGNALS-}"
+
+# The core logs through System.Logger and the runtime gives it the level and the file of the log. It goes first, so that an option of the user wins.
+JVM_ARGS=("-Djava.util.logging.config.class=es.udc.gac.fastmpj.runtime.RankLogConfig" "${JVM_ARGS[@]}")
+
+# The JVM of this script loads the native library of the launcher; the option is not repeated if the user gave one
+for arg in "${JVM_ARGS[@]}"; do
+	case $arg in
+		--enable-native-access*) FMPJ_NATIVE_ACCESS_OPT= ;;
+	esac
+done
+if [ -n "$FMPJ_NATIVE_ACCESS_OPT" ]; then
+	JVM_ARGS=("$FMPJ_NATIVE_ACCESS_OPT" "${JVM_ARGS[@]}")
+fi
+
+COMMAND=("$JAVA_CMD" "${JVM_ARGS[@]}" es.udc.gac.fastmpj.runtime.external.FMPJRun "$DEVICE" "$NTHREADS" "$PSL" "$DPORT" "$SPAWNER" "$APP" "$@")
+
+if [ "$SPAWNER" = alps ]; then
+	exec "$FMPJ_HOME/bin/alps-spawner" "${COMMAND[@]}"
+fi
+exec "${COMMAND[@]}"

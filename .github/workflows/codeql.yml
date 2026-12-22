@@ -1,0 +1,75 @@
+name: CodeQL
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+  schedule:
+    # Weekly, even when nobody pushes: CodeQL adds detection rules over time
+    - cron: "17 3 * * 1"
+
+permissions:
+  contents: read
+
+concurrency:
+  group: codeql-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  analyze:
+    name: Analyze ${{ matrix.language }}
+    # Not ubuntu-latest: the tests of jhwloc are run on 24.04 and 22.04 only, and "latest" moves under us (it was 26.04 on 2026-11-15)
+    runs-on: ubuntu-24.04
+    timeout-minutes: 45
+    permissions:
+      contents: read
+      # CodeQL reads the workflow run to report its status; a private repository needs this
+      actions: read
+      # Uploads the results to the Code scanning page of the repository
+      security-events: write
+    strategy:
+      fail-fast: false
+      matrix:
+        language: [java-kotlin, c-cpp]
+    steps:
+      - uses: actions/checkout@v7
+
+      - uses: actions/setup-java@v5
+        with:
+          distribution: temurin
+          java-version: 11
+          cache: maven
+
+      - name: Install the build dependencies
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends cmake libopenmpi-dev libibverbs-dev librdmacm-dev libhwloc-dev
+
+      # The modules compile against jhwloc, which is not in Maven Central, and CMake builds libjhwloc.so from the clone
+      # The makefile of jhwloc always asks for HWLOC_HOME, even with the hwloc of the distribution (apt installs it under /usr)
+      - name: Install jhwloc
+        env:
+          HWLOC_HOME: /usr
+        run: |
+          version=$(mvn -B -q help:evaluate -Dexpression=jhwloc.version -DforceStdout)
+          git clone --depth 1 --branch "v$version" https://github.com/UDC-GAC/jhwloc.git "$RUNNER_TEMP/jhwloc"
+          mvn -B -f "$RUNNER_TEMP/jhwloc/pom.xml" install
+
+      - uses: github/codeql-action/init@v4
+        with:
+          languages: ${{ matrix.language }}
+          build-mode: manual
+
+      # Java is analysed from the compilation of the modules; C needs the Java build first (JNI headers) and then CMake
+      - name: Build the Java modules
+        run: mvn -B clean package -DskipTests
+
+      - name: Build the native libraries
+        if: matrix.language == 'c-cpp'
+        run: |
+          cmake -S native -B build-native -DFMPJ_DEVICES="ibv;mpi;mpi_spawner;jhwloc" -DJHWLOC_DIR="$RUNNER_TEMP/jhwloc"
+          cmake --build build-native --parallel
+
+      - uses: github/codeql-action/analyze@v4
+        with:
+          category: /language:${{ matrix.language }}

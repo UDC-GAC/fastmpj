@@ -1,0 +1,84 @@
+name: Quality
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: quality-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  format:
+    name: Java formatting
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v7
+
+      # Spotless needs Java 17 or later. It only checks white space and the order of the imports, so it does not
+      # need jhwloc or any native library. Fix a failure locally with "mvn spotless:apply".
+      - uses: actions/setup-java@v5
+        with:
+          distribution: temurin
+          java-version: 21
+          cache: maven
+
+      - name: Spotless check
+        run: mvn -B spotless:check
+
+  scripts:
+    name: Shell scripts
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v7
+
+      # The Unix wrappers are POSIX sh (they must run with dash too); only fmpjrun-ext needs bash.
+      # .bat and .vbs files are for Windows and are not checked here.
+      - name: Syntax and ShellCheck
+        working-directory: fastmpj-dist/src/main/bin
+        run: |
+          set --
+          for f in *; do
+            case "$f" in
+              *.bat|*.vbs|fmpjrun-ext) ;;
+              *) set -- "$@" "$f" ;;
+            esac
+          done
+          for f in "$@"; do
+            sh -n "$f"
+            dash -n "$f"
+          done
+          bash -n fmpjrun-ext
+          docker run --rm -v "$PWD":/mnt koalaman/shellcheck:v0.11.0 -x -s sh "$@"
+          docker run --rm -v "$PWD":/mnt koalaman/shellcheck:v0.11.0 -x -s bash fmpjrun-ext
+
+  repository:
+    name: License and binaries
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v7
+
+      # REUSE.toml gives every file its copyright and license (there are no per-file headers).
+      - name: REUSE compliance
+        run: pipx run --spec reuse==6.2.0 reuse lint
+
+      # FastMPJ does not distribute any binary. .gitignore already keeps them out, so this catches a forced add.
+      - name: No binary files are committed
+        run: |
+          empty_tree=$(git hash-object -t tree /dev/null)
+          # Git's own detection (numstat prints "-" for a binary file) and the usual extensions, which also
+          # catch a text-looking file with a binary name.
+          binaries=$( { git diff --numstat "$empty_tree" HEAD | awk -F'\t' '$1=="-"{print $3}'
+                        git ls-files | grep -E '\.(jar|so|class|o|a|dll|exe|dylib|zip|tar|gz)$' || true; } | sort -u)
+          if [ -n "$binaries" ]; then
+            echo "::error::Binary files are committed:"
+            echo "$binaries"
+            exit 1
+          fi

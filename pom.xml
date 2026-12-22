@@ -1,0 +1,340 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<project xmlns="http://maven.apache.org/POM/4.0.0" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+	xsi:schemaLocation="http://maven.apache.org/POM/4.0.0 http://maven.apache.org/xsd/maven-4.0.0.xsd">
+	<modelVersion>4.0.0</modelVersion>
+
+	<groupId>es.udc.gac</groupId>
+	<artifactId>fastmpj</artifactId>
+	<version>2.0.0</version>
+	<packaging>pom</packaging>
+
+	<name>FastMPJ</name>
+	<description>Java implementation of the Message Passing Interface (MPI) for HPC clusters</description>
+	<url>https://github.com/UDC-GAC/fastmpj</url>
+	<inceptionYear>2010</inceptionYear>
+
+	<organization>
+		<name>Universidade da Coruña (UDC)</name>
+		<url>https://www.udc.es</url>
+	</organization>
+
+	<licenses>
+		<license>
+			<name>GNU General Public License v3.0 or later</name>
+			<url>https://www.gnu.org/licenses/gpl-3.0.txt</url>
+			<distribution>repo</distribution>
+		</license>
+	</licenses>
+
+	<scm>
+		<url>https://github.com/UDC-GAC/fastmpj</url>
+		<connection>scm:git:https://github.com/UDC-GAC/fastmpj.git</connection>
+		<developerConnection>scm:git:git@github.com:UDC-GAC/fastmpj.git</developerConnection>
+	</scm>
+
+	<issueManagement>
+		<system>GitHub Issues</system>
+		<url>https://github.com/UDC-GAC/fastmpj/issues</url>
+	</issueManagement>
+
+	<!--
+		fastmpj-core has the mpi API and the base of xxdev (Device, Request, Status...), which does not name any device: each
+		device is a module of devices/ that depends on the core and declares a DeviceProvider, which Device.newInstance finds
+		with a ServiceLoader. The runtime does not depend on them either.
+	-->
+	<modules>
+		<module>fastmpj-core</module>
+		<module>devices</module>
+		<module>fastmpj-runtime</module>
+		<module>fastmpj-examples</module>
+		<module>fastmpj-dist</module>
+		<!-- Runs the real commands on the extracted distribution. Skip it with -DskipITs -->
+		<module>fastmpj-it</module>
+	</modules>
+
+	<properties>
+		<project.build.sourceEncoding>UTF-8</project.build.sourceEncoding>
+		<maven.compiler.release>11</maven.compiler.release>
+		<!-- Set to true by the CI job on JDK 11 so that any compiler warning fails the build -->
+		<fastmpj.failOnWarning>false</fastmpj.failOnWarning>
+		<!-- Fixed timestamp for reproducible builds. Update it when a release is made -->
+		<project.build.outputTimestamp>2026-12-22T00:00:00Z</project.build.outputTimestamp>
+
+		<!-- The modules that are direct children of this directory find the root of the repository here; the others override it -->
+		<fastmpj.license.dir>${project.basedir}/..</fastmpj.license.dir>
+
+		<jhwloc.version>1.1.1</jhwloc.version>
+
+		<maven.compiler.plugin.version>3.16.0</maven.compiler.plugin.version>
+		<maven.enforcer.plugin.version>3.7.0</maven.enforcer.plugin.version>
+		<maven.jar.plugin.version>3.5.1</maven.jar.plugin.version>
+		<maven.resources.plugin.version>3.5.0</maven.resources.plugin.version>
+		<maven.clean.plugin.version>3.5.0</maven.clean.plugin.version>
+		<maven.install.plugin.version>3.2.0</maven.install.plugin.version>
+		<maven.javadoc.plugin.version>3.12.0</maven.javadoc.plugin.version>
+		<maven.source.plugin.version>3.4.0</maven.source.plugin.version>
+		<maven.assembly.plugin.version>3.8.0</maven.assembly.plugin.version>
+		<maven.dependency.plugin.version>3.11.0</maven.dependency.plugin.version>
+		<maven.surefire.plugin.version>3.6.1</maven.surefire.plugin.version>
+		<maven.failsafe.plugin.version>3.6.1</maven.failsafe.plugin.version>
+		<!--
+			JUnit 5 runs on Java 8 or later. The tests run in the JVM of the build, so this keeps the whole build,
+			integration tests included, working on Java 11 (JUnit 6 needs Java 17).
+		-->
+		<junit.version>5.14.4</junit.version>
+		<jacoco.version>0.8.16</jacoco.version>
+		<spotless.version>3.11.0</spotless.version>
+	</properties>
+
+	<dependencyManagement>
+		<dependencies>
+			<dependency>
+				<groupId>es.udc.gac</groupId>
+				<artifactId>fastmpj-core</artifactId>
+				<version>${project.version}</version>
+			</dependency>
+			<dependency>
+				<groupId>es.udc.gac</groupId>
+				<artifactId>fastmpj-niodev</artifactId>
+				<version>${project.version}</version>
+			</dependency>
+			<dependency>
+				<groupId>es.udc.gac</groupId>
+				<artifactId>fastmpj-smdev-shared</artifactId>
+				<version>${project.version}</version>
+			</dependency>
+			<dependency>
+				<groupId>es.udc.gac</groupId>
+				<artifactId>fastmpj-smdev-unshared</artifactId>
+				<version>${project.version}</version>
+			</dependency>
+			<dependency>
+				<groupId>es.udc.gac</groupId>
+				<artifactId>fastmpj-ibvdev</artifactId>
+				<version>${project.version}</version>
+			</dependency>
+			<dependency>
+				<groupId>es.udc.gac</groupId>
+				<artifactId>fastmpj-mxdev</artifactId>
+				<version>${project.version}</version>
+			</dependency>
+			<dependency>
+				<groupId>es.udc.gac</groupId>
+				<artifactId>fastmpj-mxmdev</artifactId>
+				<version>${project.version}</version>
+			</dependency>
+			<dependency>
+				<groupId>es.udc.gac</groupId>
+				<artifactId>fastmpj-psmdev</artifactId>
+				<version>${project.version}</version>
+			</dependency>
+			<dependency>
+				<groupId>es.udc.gac</groupId>
+				<artifactId>fastmpj-ugnidev</artifactId>
+				<version>${project.version}</version>
+			</dependency>
+			<dependency>
+				<groupId>es.udc.gac</groupId>
+				<artifactId>fastmpj-mpidev</artifactId>
+				<version>${project.version}</version>
+			</dependency>
+			<dependency>
+				<groupId>es.udc.gac</groupId>
+				<artifactId>jhwloc</artifactId>
+				<version>${jhwloc.version}</version>
+			</dependency>
+		</dependencies>
+	</dependencyManagement>
+
+	<build>
+		<resources>
+			<resource>
+				<directory>src/main/resources</directory>
+				<excludes>
+					<exclude>fastmpj.properties</exclude>
+				</excludes>
+			</resource>
+			<!-- Only this file is filtered: it is how the version reaches FMPJRuntimeUtil -->
+			<resource>
+				<directory>src/main/resources</directory>
+				<filtering>true</filtering>
+				<includes>
+					<include>fastmpj.properties</include>
+				</includes>
+			</resource>
+			<!-- The license text goes into the META-INF directory of every jar (fastmpj.license.dir is the root of the repository) -->
+			<resource>
+				<directory>${fastmpj.license.dir}</directory>
+				<includes>
+					<include>LICENSE</include>
+				</includes>
+				<targetPath>META-INF</targetPath>
+			</resource>
+		</resources>
+
+		<pluginManagement>
+			<plugins>
+				<plugin>
+					<groupId>org.apache.maven.plugins</groupId>
+					<artifactId>maven-compiler-plugin</artifactId>
+					<version>${maven.compiler.plugin.version}</version>
+					<configuration>
+						<failOnWarning>${fastmpj.failOnWarning}</failOnWarning>
+						<compilerArgs>
+							<arg>-Xlint:all</arg>
+							<!-- JNI headers of the classes with native methods (replaces javah, removed in JDK 10) -->
+							<arg>-h</arg>
+							<arg>${project.build.directory}/native/include</arg>
+						</compilerArgs>
+					</configuration>
+				</plugin>
+				<plugin>
+					<groupId>org.apache.maven.plugins</groupId>
+					<artifactId>maven-jar-plugin</artifactId>
+					<version>${maven.jar.plugin.version}</version>
+				</plugin>
+				<plugin>
+					<groupId>org.apache.maven.plugins</groupId>
+					<artifactId>maven-resources-plugin</artifactId>
+					<version>${maven.resources.plugin.version}</version>
+				</plugin>
+				<plugin>
+					<groupId>org.apache.maven.plugins</groupId>
+					<artifactId>maven-clean-plugin</artifactId>
+					<version>${maven.clean.plugin.version}</version>
+				</plugin>
+				<plugin>
+					<groupId>org.apache.maven.plugins</groupId>
+					<artifactId>maven-install-plugin</artifactId>
+					<version>${maven.install.plugin.version}</version>
+				</plugin>
+				<plugin>
+					<groupId>org.apache.maven.plugins</groupId>
+					<artifactId>maven-javadoc-plugin</artifactId>
+					<version>${maven.javadoc.plugin.version}</version>
+				</plugin>
+				<plugin>
+					<groupId>org.apache.maven.plugins</groupId>
+					<artifactId>maven-source-plugin</artifactId>
+					<version>${maven.source.plugin.version}</version>
+				</plugin>
+				<plugin>
+					<groupId>org.apache.maven.plugins</groupId>
+					<artifactId>maven-surefire-plugin</artifactId>
+					<version>${maven.surefire.plugin.version}</version>
+				</plugin>
+			</plugins>
+		</pluginManagement>
+
+		<plugins>
+			<plugin>
+				<groupId>org.apache.maven.plugins</groupId>
+				<artifactId>maven-source-plugin</artifactId>
+				<executions>
+					<execution>
+						<id>attach-sources</id>
+						<goals>
+							<goal>jar-no-fork</goal>
+						</goals>
+					</execution>
+				</executions>
+			</plugin>
+			<plugin>
+				<groupId>org.apache.maven.plugins</groupId>
+				<artifactId>maven-enforcer-plugin</artifactId>
+				<version>${maven.enforcer.plugin.version}</version>
+				<executions>
+					<execution>
+						<id>enforce-build-environment</id>
+						<goals>
+							<goal>enforce</goal>
+						</goals>
+						<configuration>
+							<rules>
+								<requireMavenVersion>
+									<version>[3.6.3,)</version>
+								</requireMavenVersion>
+								<requireJavaVersion>
+									<version>[11,)</version>
+								</requireJavaVersion>
+							</rules>
+						</configuration>
+					</execution>
+				</executions>
+			</plugin>
+		</plugins>
+	</build>
+
+	<profiles>
+		<!--
+			Code coverage of the unit tests (mvn -B clean verify -Pcoverage): each module writes target/jacoco.exec, and the
+			report of fastmpj-it (which also measures what the integration tests run) adds them to its own.
+		-->
+		<profile>
+			<id>coverage</id>
+			<build>
+				<plugins>
+					<plugin>
+						<groupId>org.jacoco</groupId>
+						<artifactId>jacoco-maven-plugin</artifactId>
+						<version>${jacoco.version}</version>
+						<executions>
+							<execution>
+								<id>unit-tests-agent</id>
+								<goals>
+									<goal>prepare-agent</goal>
+								</goals>
+								<configuration>
+									<append>true</append>
+									<includes>
+										<include>mpi.*</include>
+										<include>xxdev.*</include>
+										<include>es.udc.gac.fastmpj.runtime.*</include>
+									</includes>
+								</configuration>
+							</execution>
+						</executions>
+					</plugin>
+				</plugins>
+			</build>
+		</profile>
+		<!--
+			Source formatting: mvn spotless:check (what CI runs) or mvn spotless:apply. Only white space and the order of the
+			imports are enforced; lines are never wrapped or joined. Spotless needs Java 17, and the formatting does not
+			depend on the JDK, so the build on Java 11 skips it.
+		-->
+		<profile>
+			<id>format</id>
+			<activation>
+				<jdk>[17,)</jdk>
+			</activation>
+			<build>
+				<plugins>
+					<plugin>
+						<groupId>com.diffplug.spotless</groupId>
+						<artifactId>spotless-maven-plugin</artifactId>
+						<version>${spotless.version}</version>
+						<configuration>
+							<java>
+								<includes>
+									<include>**/src/**/*.java</include>
+								</includes>
+								<lineEndings>UNIX</lineEndings>
+								<removeUnusedImports/>
+								<importOrder>
+									<order>java,javax,,\#</order>
+								</importOrder>
+								<indent>
+									<spaces>true</spaces>
+									<spacesPerTab>4</spacesPerTab>
+								</indent>
+								<trimTrailingWhitespace/>
+								<endWithNewline/>
+							</java>
+						</configuration>
+					</plugin>
+				</plugins>
+			</build>
+		</profile>
+	</profiles>
+</project>

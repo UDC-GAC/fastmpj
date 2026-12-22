@@ -1,0 +1,105 @@
+name: Build
+
+# Every push and pull request runs the fast tests on the four JDKs. The MPI programs (MpiProgramsIT) take 25 to 45 minutes,
+# so they run only when asked for (the "Run workflow" button), once a week and when a version is tagged.
+on:
+  push:
+    branches: [main]
+    tags: ["v*"]
+  pull_request:
+  workflow_dispatch:
+  schedule:
+    - cron: "17 4 * * 1"
+
+permissions:
+  contents: read
+
+concurrency:
+  group: build-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  verify:
+    name: JDK ${{ matrix.java }}
+    # Not ubuntu-latest: the tests of jhwloc are run on 24.04 and 22.04 only, and "latest" moves under us (it was 26.04 on 2026-11-15)
+    runs-on: ubuntu-24.04
+    # The MPI programs take 15 to 25 minutes on a shared runner (JDK 11 took more than 25 on 2026-11-15), and the other tests follow
+    timeout-minutes: 60
+    strategy:
+      # A failure on one JDK says something about the others, so let them all finish.
+      fail-fast: false
+      matrix:
+        # The MPI programs (MpiProgramsIT) take 15 to 25 minutes on a shared runner, so they run on the two ends of the
+        # range only. The other JDKs run everything else, with real launches too.
+        include:
+          - { java: 11, mpi: true }
+          - { java: 17, mpi: false }
+          - { java: 21, mpi: false }
+          - { java: 25, mpi: true }
+    steps:
+      - uses: actions/checkout@v7
+
+      - uses: actions/setup-java@v5
+        with:
+          distribution: temurin
+          java-version: ${{ matrix.java }}
+          cache: maven
+
+      - name: Install hwloc
+        run: sudo apt-get update && sudo apt-get install -y --no-install-recommends libhwloc-dev
+
+      # jhwloc is not in Maven Central and the modules compile against it (docs/native-build.md). The version is
+      # read from the pom, and the restored Maven cache already holds it after the first run.
+      # The makefile of jhwloc always asks for HWLOC_HOME, even with the hwloc of the distribution (apt installs it under /usr)
+      - name: Install jhwloc
+        env:
+          HWLOC_HOME: /usr
+        run: |
+          version=$(mvn -B -q help:evaluate -Dexpression=jhwloc.version -DforceStdout)
+          if [ -d "$HOME/.m2/repository/es/udc/gac/jhwloc/$version" ]; then
+            echo "jhwloc $version is already in ~/.m2"
+          else
+            git clone --depth 1 --branch "v$version" https://github.com/UDC-GAC/jhwloc.git "$RUNNER_TEMP/jhwloc"
+            mvn -B -f "$RUNNER_TEMP/jhwloc/pom.xml" install
+          fi
+
+      # The SSH bootstrap tests skip themselves when "ssh localhost" needs a password. Fail here instead, so a
+      # broken setup is not mistaken for a pass.
+      - name: Allow password-less ssh to localhost
+        run: |
+          sudo systemctl start ssh
+          mkdir -p ~/.ssh && chmod 700 ~/.ssh
+          ssh-keygen -q -t ed25519 -N '' -f ~/.ssh/id_ed25519
+          cat ~/.ssh/id_ed25519.pub >> ~/.ssh/authorized_keys
+          chmod 600 ~/.ssh/authorized_keys
+          ssh-keyscan -H localhost >> ~/.ssh/known_hosts
+          ssh -o BatchMode=yes localhost true
+
+      # The code compiles with -Xlint:all. On JDK 11, the lowest one we support, a warning fails the build; newer JDKs
+      # add lint categories of their own, so there the warnings are only shown.
+      - name: Build, unit tests and integration tests
+        run: |
+          # A branch push or a pull request is the fast run. A tag, the button and the schedule add the MPI programs where matrix.mpi says so.
+          full=false
+          if [ "${{ matrix.mpi }}" = "true" ]; then
+            case "${{ github.event_name }}:${{ github.ref_type }}" in
+              push:branch | pull_request:*) ;;
+              *) full=true ;;
+            esac
+          fi
+          extra=""
+          if [ "$full" != "true" ]; then extra='-Dit.test=!MpiProgramsIT'; fi
+          echo "Event ${{ github.event_name }} on a ${{ github.ref_type }}: MPI programs run = $full"
+          mvn -B clean verify -Dfastmpj.failOnWarning=${{ matrix.java == 11 }} $extra
+
+      - name: Keep the test reports of a failed build
+        if: failure()
+        uses: actions/upload-artifact@v7
+        with:
+          name: reports-jdk${{ matrix.java }}
+          path: |
+            **/target/surefire-reports/
+            **/target/failsafe-reports/
+            **/hs_err_pid*.log
+          if-no-files-found: ignore
+          retention-days: 14

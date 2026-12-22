@@ -1,0 +1,80 @@
+name: Native
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: native-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  native:
+    name: Native libraries, JDK ${{ matrix.java }}
+    # Not ubuntu-latest: the tests of jhwloc are run on 24.04 and 22.04 only, and "latest" moves under us (it was 26.04 on 2026-11-15)
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    strategy:
+      fail-fast: false
+      matrix:
+        # The JNI headers come from the JDK that compiles the Java classes, so check both ends of the range.
+        java: [11, 25]
+    steps:
+      - uses: actions/checkout@v7
+
+      - uses: actions/setup-java@v5
+        with:
+          distribution: temurin
+          java-version: ${{ matrix.java }}
+          cache: maven
+
+      - name: Install the build dependencies
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends cmake libopenmpi-dev libibverbs-dev librdmacm-dev libhwloc-dev
+
+      # The Java modules compile against jhwloc, and CMake builds libjhwloc.so from the same clone (JHWLOC_DIR).
+      # The version is read from the pom, as in build.yml.
+      # The makefile of jhwloc always asks for HWLOC_HOME, even with the hwloc of the distribution (apt installs it under /usr)
+      - name: Install jhwloc
+        env:
+          HWLOC_HOME: /usr
+        run: |
+          version=$(mvn -B -q help:evaluate -Dexpression=jhwloc.version -DforceStdout)
+          git clone --depth 1 --branch "v$version" https://github.com/UDC-GAC/jhwloc.git "$RUNNER_TEMP/jhwloc"
+          mvn -B -f "$RUNNER_TEMP/jhwloc/pom.xml" install
+
+      # Generates the JNI headers (javac -h) that the C sources include, so a native method whose Java
+      # declaration changed fails to compile here.
+      - name: Generate the JNI headers
+        run: mvn -B package -DskipTests
+
+      # An explicit list makes a missing dependency an error instead of a silent skip.
+      - name: Build the supported components
+        run: |
+          cmake -S native -B build-native -DFMPJ_DEVICES="ibv;mpi;mpi_spawner;jhwloc" \
+            -DJHWLOC_DIR="$RUNNER_TEMP/jhwloc" -DCMAKE_INSTALL_PREFIX="$RUNNER_TEMP/fmpj-home"
+          cmake --build build-native --parallel
+          ctest --test-dir build-native --output-on-failure
+          cmake --install build-native
+
+      - name: Check the installed libraries
+        run: |
+          missing=0
+          for f in libibvdev.so libibvx.so libjhwloc.so libmpidev.so libmpi_spawner.so; do
+            if [ ! -e "$RUNNER_TEMP/fmpj-home/lib/$f" ]; then
+              echo "::error::$f was not installed"
+              missing=1
+            fi
+          done
+          exit "$missing"
+
+      # The default (auto) must find the same components, as docs/native-build.md says.
+      - name: Check the automatic selection
+        run: |
+          cmake -S native -B build-auto -DJHWLOC_DIR="$RUNNER_TEMP/jhwloc" | tee configure.log
+          grep -q 'FastMPJ native components: ibv;mpi;mpi_spawner;jhwloc' configure.log

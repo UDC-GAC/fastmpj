@@ -1,0 +1,196 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<project xmlns="http://maven.apache.org/POM/4.0.0" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+	xsi:schemaLocation="http://maven.apache.org/POM/4.0.0 http://maven.apache.org/xsd/maven-4.0.0.xsd">
+	<modelVersion>4.0.0</modelVersion>
+
+	<parent>
+		<groupId>es.udc.gac</groupId>
+		<artifactId>fastmpj</artifactId>
+		<version>2.0.0</version>
+	</parent>
+
+	<artifactId>fastmpj-it</artifactId>
+	<packaging>jar</packaging>
+	<name>FastMPJ integration tests</name>
+	<description>Integration tests: they run the commands of the binary distribution, with real processes</description>
+
+	<properties>
+		<fastmpj.it.java.home></fastmpj.it.java.home>
+		<!-- Devices that the MPI programs of the suite run with (the rest are left out of the matrix); ibvdev needs InfiniBand, mpidev an MPI -->
+		<fastmpj.it.devices>niodev,smdev</fastmpj.it.devices>
+	</properties>
+
+	<dependencyManagement>
+		<dependencies>
+			<dependency>
+				<groupId>org.junit</groupId>
+				<artifactId>junit-bom</artifactId>
+				<version>${junit.version}</version>
+				<type>pom</type>
+				<scope>import</scope>
+			</dependency>
+		</dependencies>
+	</dependencyManagement>
+
+	<dependencies>
+		<!--
+			The applications that the tests run (src/main/java) are written against the MPI API,
+			but they run in the JVMs of the distribution, with its own copy of it.
+		-->
+		<dependency>
+			<groupId>es.udc.gac</groupId>
+			<artifactId>fastmpj-core</artifactId>
+			<version>${project.version}</version>
+			<scope>provided</scope>
+		</dependency>
+		<!-- Not run from here: it is on the class path of the code coverage report, which would otherwise leave the runtime out -->
+		<dependency>
+			<groupId>es.udc.gac</groupId>
+			<artifactId>fastmpj-runtime</artifactId>
+			<version>${project.version}</version>
+			<scope>provided</scope>
+		</dependency>
+		<!-- The distribution under test. Depending on it makes the reactor build it first -->
+		<dependency>
+			<groupId>es.udc.gac</groupId>
+			<artifactId>fastmpj-dist</artifactId>
+			<version>${project.version}</version>
+			<classifier>bin</classifier>
+			<type>tar.gz</type>
+			<scope>test</scope>
+		</dependency>
+		<dependency>
+			<groupId>org.junit.jupiter</groupId>
+			<artifactId>junit-jupiter</artifactId>
+			<scope>test</scope>
+		</dependency>
+		<dependency>
+			<groupId>org.junit.platform</groupId>
+			<artifactId>junit-platform-launcher</artifactId>
+			<scope>test</scope>
+		</dependency>
+	</dependencies>
+
+	<profiles>
+		<!--
+			Code coverage of fastmpj-core (mpi and xxdev), the devices that are tested and fastmpj-runtime by what the integration tests run: mvn -B clean verify -Pcoverage.
+			The ranks are JVMs that fmpjrun starts, so the agent goes to them as a JVM argument (harness.Coverage) and
+			all of them append to the same file. The report is in target/site/jacoco (HTML, jacoco.xml, jacoco.csv).
+			Without the profile nothing is measured and nothing changes.
+		-->
+		<profile>
+			<id>coverage</id>
+			<!-- report-aggregate takes the classes of the dependencies of this module, and the devices are not among the usual ones: only the ones with tests (not the legacy ones, which would only lower the percentages) -->
+			<dependencies>
+				<dependency>
+					<groupId>es.udc.gac</groupId>
+					<artifactId>fastmpj-niodev</artifactId>
+					<scope>provided</scope>
+				</dependency>
+				<dependency>
+					<groupId>es.udc.gac</groupId>
+					<artifactId>fastmpj-smdev-shared</artifactId>
+					<scope>provided</scope>
+				</dependency>
+				<dependency>
+					<groupId>es.udc.gac</groupId>
+					<artifactId>fastmpj-smdev-unshared</artifactId>
+					<scope>provided</scope>
+				</dependency>
+				<dependency>
+					<groupId>es.udc.gac</groupId>
+					<artifactId>fastmpj-ibvdev</artifactId>
+					<scope>provided</scope>
+				</dependency>
+				<dependency>
+					<groupId>es.udc.gac</groupId>
+					<artifactId>fastmpj-mpidev</artifactId>
+					<scope>provided</scope>
+				</dependency>
+			</dependencies>
+			<build>
+				<plugins>
+					<plugin>
+						<groupId>org.jacoco</groupId>
+						<artifactId>jacoco-maven-plugin</artifactId>
+						<version>${jacoco.version}</version>
+						<executions>
+							<execution>
+								<id>prepare-agent</id>
+								<goals>
+									<goal>prepare-agent</goal>
+								</goals>
+								<configuration>
+									<propertyName>fastmpj.it.agent</propertyName>
+									<destFile>${project.build.directory}/jacoco.exec</destFile>
+									<append>true</append>
+									<includes>
+										<include>mpi.*</include>
+										<include>es.udc.gac.fastmpj.xxdev.*</include>
+										<include>es.udc.gac.fastmpj.runtime.*</include>
+									</includes>
+								</configuration>
+							</execution>
+							<execution>
+								<id>report</id>
+								<phase>post-integration-test</phase>
+								<goals>
+									<goal>report-aggregate</goal>
+								</goals>
+							</execution>
+						</executions>
+					</plugin>
+				</plugins>
+			</build>
+		</profile>
+	</profiles>
+
+	<build>
+		<plugins>
+			<plugin>
+				<groupId>org.apache.maven.plugins</groupId>
+				<artifactId>maven-dependency-plugin</artifactId>
+				<version>${maven.dependency.plugin.version}</version>
+				<executions>
+					<execution>
+						<id>unpack-distribution</id>
+						<phase>pre-integration-test</phase>
+						<goals>
+							<goal>unpack-dependencies</goal>
+						</goals>
+						<configuration>
+							<includeArtifactIds>fastmpj-dist</includeArtifactIds>
+							<includeTypes>tar.gz</includeTypes>
+							<outputDirectory>${project.build.directory}/dist</outputDirectory>
+						</configuration>
+					</execution>
+				</executions>
+			</plugin>
+			<plugin>
+				<groupId>org.apache.maven.plugins</groupId>
+				<artifactId>maven-failsafe-plugin</artifactId>
+				<version>${maven.failsafe.plugin.version}</version>
+				<executions>
+					<execution>
+						<goals>
+							<goal>integration-test</goal>
+							<goal>verify</goal>
+						</goals>
+					</execution>
+				</executions>
+				<configuration>
+					<systemPropertyVariables>
+						<!-- Where the distribution was extracted, and the classes of the applications to run -->
+						<fastmpj.it.dist>${project.build.directory}/dist/fastmpj-${project.version}</fastmpj.it.dist>
+						<fastmpj.it.apps>${project.build.outputDirectory}</fastmpj.it.apps>
+						<!-- JDK used to run the commands under test (default: the one in the environment) -->
+						<fastmpj.it.java.home>${fastmpj.it.java.home}</fastmpj.it.java.home>
+						<fastmpj.it.devices>${fastmpj.it.devices}</fastmpj.it.devices>
+						<!-- Not declared as a property on purpose: Maven would fill it in before the profile sets it; without the profile it stays as text (see harness.Coverage) -->
+						<fastmpj.it.agent>${fastmpj.it.agent}</fastmpj.it.agent>
+					</systemPropertyVariables>
+				</configuration>
+			</plugin>
+		</plugins>
+	</build>
+</project>

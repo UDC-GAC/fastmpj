@@ -1,0 +1,57 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<project xmlns="http://maven.apache.org/POM/4.0.0" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+	xsi:schemaLocation="http://maven.apache.org/POM/4.0.0 http://maven.apache.org/xsd/maven-4.0.0.xsd">
+	<modelVersion>4.0.0</modelVersion>
+
+	<parent>
+		<groupId>es.udc.gac</groupId>
+		<artifactId>fastmpj</artifactId>
+		<version>2.0.0</version>
+	</parent>
+
+	<artifactId>fastmpj-devices</artifactId>
+	<packaging>pom</packaging>
+	<name>FastMPJ devices</name>
+	<description>The communication devices (xxdev), one module each: Device.newInstance finds them through their DeviceProvider</description>
+
+	<modules>
+		<module>niodev</module>
+		<module>smdev-shared</module>
+		<module>smdev-unshared</module>
+		<module>ibvdev</module>
+		<module>mxdev</module>
+		<module>mxmdev</module>
+		<module>psmdev</module>
+		<module>ugnidev</module>
+		<module>mpidev</module>
+	</modules>
+
+	<properties>
+		<fastmpj.license.dir>${project.basedir}/../..</fastmpj.license.dir>
+	</properties>
+
+	<dependencies>
+		<dependency>
+			<groupId>es.udc.gac</groupId>
+			<artifactId>fastmpj-core</artifactId>
+		</dependency>
+	</dependencies>
+
+	<build>
+		<plugins>
+			<!--
+				The runtime puts the jar of a device, named without version (lib/niodev.jar...: the distribution renames it),
+				on the class path of the ranks. The Maven descriptor stays out of it, as in the other jars of lib.
+			-->
+			<plugin>
+				<groupId>org.apache.maven.plugins</groupId>
+				<artifactId>maven-jar-plugin</artifactId>
+				<configuration>
+					<archive>
+						<addMavenDescriptor>false</addMavenDescriptor>
+					</archive>
+				</configuration>
+			</plugin>
+		</plugins>
+	</build>
+</project>

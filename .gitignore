@@ -1,0 +1,28 @@
+# Build output
+target/
+build/
+*.class
+*.jar
+*.so
+*.o
+*.a
+
+# Runtime
+logs/*
+*.log
+hs_err_pid*
+
+# Temporary dependencies outside git
+/deps/
+
+# IDE / OS
+.idea/
+*.iml
+.vscode/
+.classpath
+.project
+.settings/
+nbproject/
+*~
+*.swp
+.DS_Store

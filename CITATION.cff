@@ -1,0 +1,106 @@
+cff-version: 1.2.0
+message: "If you use FastMPJ in your research, please cite the article in preferred-citation. The other publications describe its devices and design."
+title: "FastMPJ"
+abstract: >-
+  FastMPJ is a Java implementation of the Message-Passing in Java (MPJ, mpiJava 1.2) API for
+  shared-memory systems and high-speed cluster networks such as InfiniBand.
+type: software
+authors:
+  - family-names: "Expósito"
+    given-names: "Roberto R."
+    affiliation: "Universidade da Coruña (UDC)"
+  - name: "UDC-GAC (Computer Architecture Group, Universidade da Coruña)"
+    website: "https://github.com/UDC-GAC"
+contact:
+  - family-names: "Expósito"
+    given-names: "Roberto R."
+    email: "roberto.rey.exposito@udc.es"
+    affiliation: "Universidade da Coruña (UDC)"
+repository-code: "https://github.com/UDC-GAC/fastmpj"
+license: GPL-3.0-or-later
+keywords:
+  - Java
+  - MPI
+  - message passing
+  - HPC
+  - InfiniBand
+preferred-citation:
+  type: article
+  title: "FastMPJ: a scalable and efficient Java message-passing library"
+  authors:
+    - family-names: "Expósito"
+      given-names: "Roberto R."
+    - family-names: "Ramos"
+      given-names: "Sabela"
+    - family-names: "Taboada"
+      given-names: "Guillermo L."
+    - family-names: "Touriño"
+      given-names: "Juan"
+    - family-names: "Doallo"
+      given-names: "Ramón"
+  journal: "Cluster Computing"
+  volume: 17
+  issue: 3
+  start: 1031
+  end: 1050
+  year: 2014
+  doi: "10.1007/s10586-014-0345-4"
+references:
+  - type: article
+    title: "Low-latency Java communication devices on RDMA-enabled networks"
+    authors:
+      - family-names: "Expósito"
+        given-names: "Roberto R."
+      - family-names: "Taboada"
+        given-names: "Guillermo L."
+      - family-names: "Ramos"
+        given-names: "Sabela"
+      - family-names: "Touriño"
+        given-names: "Juan"
+      - family-names: "Doallo"
+        given-names: "Ramón"
+    journal: "Concurrency and Computation: Practice and Experience"
+    volume: 27
+    issue: 17
+    start: 4852
+    end: 4879
+    year: 2015
+    doi: "10.1002/cpe.3473"
+  - type: article
+    title: "Design of Scalable Java Communication Middleware for Multi-Core Systems"
+    authors:
+      - family-names: "Ramos"
+        given-names: "Sabela"
+      - family-names: "Taboada"
+        given-names: "Guillermo L."
+      - family-names: "Expósito"
+        given-names: "Roberto R."
+      - family-names: "Touriño"
+        given-names: "Juan"
+      - family-names: "Doallo"
+        given-names: "Ramón"
+    journal: "The Computer Journal"
+    volume: 56
+    issue: 2
+    start: 214
+    end: 228
+    year: 2013
+    doi: "10.1093/comjnl/bxs122"
+  - type: article
+    title: "Design of scalable Java message-passing communications over InfiniBand"
+    authors:
+      - family-names: "Expósito"
+        given-names: "Roberto R."
+      - family-names: "Taboada"
+        given-names: "Guillermo L."
+      - family-names: "Touriño"
+        given-names: "Juan"
+      - family-names: "Doallo"
+        given-names: "Ramón"
+    journal: "The Journal of Supercomputing"
+    volume: 61
+    issue: 1
+    start: 141
+    end: 165
+    year: 2012
+    doi: "10.1007/s11227-011-0654-9"

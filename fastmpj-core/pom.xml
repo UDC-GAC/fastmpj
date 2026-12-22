@@ -1,0 +1,117 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<project xmlns="http://maven.apache.org/POM/4.0.0" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+	xsi:schemaLocation="http://maven.apache.org/POM/4.0.0 http://maven.apache.org/xsd/maven-4.0.0.xsd">
+	<modelVersion>4.0.0</modelVersion>
+
+	<parent>
+		<groupId>es.udc.gac</groupId>
+		<artifactId>fastmpj</artifactId>
+		<version>2.0.0</version>
+	</parent>
+
+	<artifactId>fastmpj-core</artifactId>
+	<name>FastMPJ core</name>
+	<description>MPI API (mpi package) and the base of the communication devices (xxdev package), without any device</description>
+
+	<dependencies>
+		<!--
+			Optional: it is only needed to bind processes to cores (-cpu-bind) and
+			FastMPJ works without it, so it is not passed on to the users of this module.
+		-->
+		<dependency>
+			<groupId>es.udc.gac</groupId>
+			<artifactId>jhwloc</artifactId>
+			<optional>true</optional>
+		</dependency>
+		<dependency>
+			<groupId>org.junit.jupiter</groupId>
+			<artifactId>junit-jupiter</artifactId>
+			<version>${junit.version}</version>
+			<scope>test</scope>
+		</dependency>
+	</dependencies>
+	<build>
+		<plugins>
+			<!--
+				Javadoc of the public API, which is the mpi package (xxdev is internal).
+				Doclint checks everything: HTML, references, tags and the comments of every public member.
+			-->
+			<plugin>
+				<groupId>org.apache.maven.plugins</groupId>
+				<artifactId>maven-javadoc-plugin</artifactId>
+				<executions>
+					<execution>
+						<id>attach-javadocs</id>
+						<goals>
+							<goal>jar</goal>
+						</goals>
+					</execution>
+				</executions>
+				<configuration>
+					<doclint>all</doclint>
+					<quiet>true</quiet>
+					<excludePackageNames>es.udc.gac.fastmpj.xxdev:es.udc.gac.fastmpj.xxdev.*</excludePackageNames>
+				</configuration>
+			</plugin>
+			<!--
+				Besides the main jar, the runtime needs these two jars, which are named after their classifier:
+				fastmpj-core-VERSION-mpj.jar is installed as lib/mpj.jar by the distribution, and so on. The devices
+				are in their own modules (devices/): xxdev.jar has only the base that they share, with Device and DeviceProvider.
+			-->
+			<plugin>
+				<groupId>org.apache.maven.plugins</groupId>
+				<artifactId>maven-jar-plugin</artifactId>
+				<executions>
+					<!--
+						The main jar has all the classes of the core. The jars with a classifier are subsets of it that the runtime puts
+						on the class path, and on the module path they would be split packages, so only this one is named.
+					-->
+					<execution>
+						<id>default-jar</id>
+						<configuration>
+							<archive>
+								<manifestEntries>
+									<Automatic-Module-Name>es.udc.gac.fastmpj.core</Automatic-Module-Name>
+								</manifestEntries>
+							</archive>
+						</configuration>
+					</execution>
+					<execution>
+						<id>jar-mpj</id>
+						<phase>package</phase>
+						<goals>
+							<goal>jar</goal>
+						</goals>
+						<configuration>
+							<classifier>mpj</classifier>
+							<includes>
+								<include>mpi/**</include>
+								<include>META-INF/LICENSE</include>
+							</includes>
+							<archive>
+								<addMavenDescriptor>false</addMavenDescriptor>
+							</archive>
+						</configuration>
+					</execution>
+					<execution>
+						<id>jar-xxdev</id>
+						<phase>package</phase>
+						<goals>
+							<goal>jar</goal>
+						</goals>
+						<configuration>
+							<classifier>xxdev</classifier>
+							<includes>
+								<include>es/udc/gac/fastmpj/xxdev/*.class</include>
+								<include>META-INF/LICENSE</include>
+							</includes>
+							<archive>
+								<addMavenDescriptor>false</addMavenDescriptor>
+							</archive>
+						</configuration>
+					</execution>
+				</executions>
+			</plugin>
+		</plugins>
+	</build>
+</project>

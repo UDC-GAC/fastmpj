@@ -1,0 +1,19 @@
+* text=auto
+
+# Unix scripts and sources: LF always
+fastmpj-dist/src/main/bin/* text eol=lf
+*.java text eol=lf
+*.c text eol=lf
+*.h text eol=lf
+*.properties text eol=lf
+*.sh text eol=lf
+*.md text eol=lf
+
+# Windows scripts: CRLF always (later patterns override the bin/* rule)
+*.bat text eol=crlf
+*.vbs text eol=crlf
+
+# Binaries
+*.jar binary
+*.so binary
+*.png binary
