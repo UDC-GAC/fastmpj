@@ -20,6 +20,7 @@ import org.junit.jupiter.api.io.TempDir;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertNotEquals;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.junit.jupiter.api.Assumptions.assumeTrue;
 
@@ -31,7 +32,7 @@ import static org.junit.jupiter.api.Assumptions.assumeTrue;
 @Timeout(value = 3, unit = TimeUnit.MINUTES)
 class DaemonCpuBindingIT
 {
-    private static final String WARNING = "CPU binding by core was requested but the hwloc topology could not be obtained";
+    private static final String ERROR = "-cpu-bind core was requested but the hwloc topology could not be obtained";
 
     @TempDir
     static Path tmp;
@@ -124,14 +125,14 @@ class DaemonCpuBindingIT
     }
 
     @Test
-    void aDaemonThatCannotBindTheRanksTellsTheUserOnceAndTheJobRuns()
+    void aDaemonThatCannotBindTheRanksFailsTheJobAndSaysWhy()
     {
         startDaemon();
 
         Result result = run("-cpu-bind", "core");
 
-        assertEquals(0, result.exitCode(), result.toString());
-        assertEquals(1, count(result.output(), WARNING), "one warning for the node, not one for each of its two ranks\n" + result);
+        assertNotEquals(0, result.exitCode(), result.toString());
+        assertEquals(1, count(result.output(), ERROR), "one error for the node, not one for each of its two ranks\n" + result);
     }
 
     @Test
@@ -155,7 +156,7 @@ class DaemonCpuBindingIT
         Result result = run("-cpu-bind", "core", "-display-binding");
 
         assertEquals(0, result.exitCode(), result.toString());
-        assertFalse(result.contains(WARNING), result.toString());
+        assertFalse(result.contains(ERROR), result.toString());
         assertTrue(result.contains("Rank 0 bound to 0x") && result.contains("Rank 1 bound to 0x"), result.toString());
     }
 }

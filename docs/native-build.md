@@ -104,13 +104,14 @@ cmake -S native -B build-native -DFMPJ_DEVICES=tm -DTM_HOME=/opt/pbs -DCMAKE_INS
 **jhwloc and CPU binding.** CPU binding (`-cpu-bind`, `-display-binding`) needs both
 `lib/jhwloc.jar` and `lib/libjhwloc.so`. The jar is the artifact `es.udc.gac:jhwloc:1.1.1`, which is the
 one that FastMPJ is built against; it must be named `jhwloc.jar` in `lib`. They are optional: without
-them FastMPJ works, and if binding is requested it prints a warning and runs the ranks without binding.
+them FastMPJ works, but a job that asks for a binding with `-cpu-bind core` does not start, and
+`-display-binding` alone only prints a warning.
 `libjhwloc.so` itself needs `libhwloc.so.15` (hwloc 2.0 or later), and the process that starts the ranks has
 to find it: on one node that process is `fmpjrun`, so the environment of your shell is enough; on several
 nodes it is the daemon (`fmpjd`) of each node, which has the environment of the bootstrap method that started
 it (see [Environment of the daemons](launchers.md#environment-of-the-daemons)). If the daemon cannot load
-jhwloc, `fmpjrun` prints `WARNING: CPU binding by core was requested but the hwloc topology could not be
-obtained (are jhwloc and libhwloc available on <node> ...`. To check that the binding is done, add `-display-binding`: every rank prints
+jhwloc, the job fails with `-cpu-bind core was requested but the hwloc topology could not be obtained (are
+jhwloc and libhwloc available on <node> ...`. A rank that cannot bind itself also fails, in `MPI.Init`. To check that the binding is done, add `-display-binding`: every rank prints
 `Rank N bound to ...`. The directory of `libjhwloc.so` is also searched for `libhwloc.so.15` (the RPATH of
 `libjhwloc.so` is `$ORIGIN`), so a copy or a link of it in `$FMPJ_HOME/lib` works with every bootstrap method.
 

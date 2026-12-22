@@ -19,17 +19,13 @@ import es.udc.gac.jhwloc.HwlocTopology;
  */
 final class HwlocBinding
 {
-    private static final System.Logger LOG = System.getLogger(HwlocBinding.class.getName());
-
     private HwlocBinding()
     {}
 
-    /* The user asked for a binding that cannot be done: it is told even with the log off, because the process runs unbound */
-    private static String failure(String problem, String cpuBinding)
+    /* The user asked for a binding or its display and it cannot be done: see MPIUtil.bindingFailed() */
+    private static String failure(String problem, String cpuBinding) throws MPIException
     {
-        System.err.println("WARNING: CPU binding error: " + problem + ". CPU binding is ignored");
-        LOG.log(System.Logger.Level.WARNING, () -> "CPU binding ignored: reason=" + problem + ", cpu.bind=" + cpuBinding);
-        return null;
+        return MPIUtil.bindingFailed(problem, cpuBinding, null);
     }
 
     /**
@@ -37,7 +33,7 @@ final class HwlocBinding
      *
      * @return a description of the binding to be displayed, or null if there is nothing to display
      */
-    static String bind(Device device, String cpuBinding, String topologyFile)
+    static String bind(Device device, String cpuBinding, String topologyFile) throws MPIException
     {
         HwlocTopology topo = new HwlocTopology();
 
@@ -69,9 +65,7 @@ final class HwlocBinding
         }
         catch(HwlocException e)
         {
-            System.err.println("WARNING: CPU binding error: " + e.getMessage());
-            LOG.log(System.Logger.Level.WARNING, "CPU binding failed: cpu.bind=" + cpuBinding, e);
-            return null;
+            return MPIUtil.bindingFailed(e.getMessage(), cpuBinding, e);
         }
         finally
         {
@@ -79,7 +73,7 @@ final class HwlocBinding
         }
     }
 
-    private static String doCPUBinding(HwlocTopology topo, String cpuBinding, Device device)
+    private static String doCPUBinding(HwlocTopology topo, String cpuBinding, Device device) throws MPIException
     {
         /*
          * Examples:

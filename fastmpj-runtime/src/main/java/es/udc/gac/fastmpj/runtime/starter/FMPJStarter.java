@@ -120,10 +120,10 @@ public abstract class FMPJStarter
     }
 
     /*
-     * jhwloc is optional. When CPU binding (or its display) is requested but the hwloc topology cannot be obtained, the
-     * binding is ignored and the user is told.
+     * jhwloc is optional. When the hwloc topology cannot be obtained, a binding by core that was requested is an error and
+     * the display of the binding is ignored with a warning.
      */
-    private static String bindingIgnoredMessage(String option)
+    private static String bindingFailedMessage(String option)
     {
         String host;
 
@@ -136,8 +136,8 @@ public abstract class FMPJStarter
             host = "this machine";
         }
 
-        return "WARNING: " + option + " was requested but the hwloc topology could not be obtained (are jhwloc and libhwloc available on " + host
-                + " to the process that starts the ranks? see docs/native-build.md). CPU binding is ignored";
+        return option + " was requested but the hwloc topology could not be obtained (are jhwloc and libhwloc available on " + host
+                + " to the process that starts the ranks? see docs/native-build.md)";
     }
 
     /* Where the warning goes when the starter runs in the shell of the user: standard error, once per process. */
@@ -185,12 +185,9 @@ public abstract class FMPJStarter
             {
                 binding = FMPJStarter.getCPUBindingByCore(nranks, displayBinding);
 
+                // The user asked for it: running the ranks unbound would give other results than the ones that are expected
                 if(binding == null)
-                {
-                    LOG.log(Level.WARNING, () -> "CPU binding by core is not possible (the hwloc topology is not available), so the processes run without binding: ranks=" + nranks);
-                    warning.accept(bindingIgnoredMessage("CPU binding by core"));
-                    binding = FMPJStarter.getNoCPUBinding(nranks, displayBinding, warning);
-                }
+                    throw new FMPJRuntimeException(bindingFailedMessage("-cpu-bind core") + ". The job is not started");
             }break;
             default:
             {
@@ -222,7 +219,7 @@ public abstract class FMPJStarter
             if(rc != 0)
             {
                 LOG.log(Level.WARNING, "The binding cannot be displayed because the hwloc topology is not available");
-                warning.accept(bindingIgnoredMessage("-display-binding"));
+                warning.accept("WARNING: " + bindingFailedMessage("-display-binding") + ". The binding is not displayed");
                 value = "none";
             }
             else

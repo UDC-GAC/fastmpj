@@ -3,12 +3,14 @@ package es.udc.gac.fastmpj.runtime.starter;
 import java.io.File;
 import java.util.Arrays;
 
+import es.udc.gac.fastmpj.runtime.FMPJRuntimeException;
 import es.udc.gac.fastmpj.runtime.FMPJRuntimeUtil;
 import org.junit.jupiter.api.Test;
 
 import static org.junit.jupiter.api.Assertions.assertArrayEquals;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
+import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.junit.jupiter.api.Assumptions.assumeFalse;
 import static org.junit.jupiter.api.Assumptions.assumeTrue;
@@ -57,11 +59,18 @@ class CpuBindingTest
     }
 
     @Test
-    void withoutHwlocBindingByCoreFallsBackToNone()
+    void withoutHwlocBindingByCoreIsAnErrorEveryTime()
     {
         assumeFalse(hwlocAvailable());
 
-        assertArrayEquals(repeat("none", 4), FMPJStarter.getCPUBinding(FMPJRuntimeUtil.CPU_BINDING_CORE, false, 4));
+        for(boolean display : new boolean[] { false, true, false })
+        {
+            FMPJRuntimeException error = assertThrows(FMPJRuntimeException.class,
+                    () -> FMPJStarter.getCPUBinding(FMPJRuntimeUtil.CPU_BINDING_CORE, display, 2));
+
+            assertTrue(error.getMessage().contains("-cpu-bind core"), error.getMessage());
+            assertTrue(error.getMessage().contains("libhwloc"), error.getMessage());
+        }
     }
 
     @Test
@@ -70,24 +79,6 @@ class CpuBindingTest
         assumeFalse(hwlocAvailable());
 
         assertArrayEquals(repeat("none", 2), FMPJStarter.getCPUBinding(FMPJRuntimeUtil.CPU_BINDING_NONE, true, 2));
-        assertArrayEquals(repeat("none", 2), FMPJStarter.getCPUBinding(FMPJRuntimeUtil.CPU_BINDING_CORE, true, 2));
-    }
-
-    @Test
-    void withoutHwlocTheUserIsToldThatBindingByCoreIsIgnoredEveryTime()
-    {
-        assumeFalse(hwlocAvailable());
-
-        for(int job = 0; job < 2; job++)
-        {
-            java.util.List<String> told = new java.util.ArrayList<>();
-
-            FMPJStarter.getCPUBinding(FMPJRuntimeUtil.CPU_BINDING_CORE, false, 2, told::add);
-
-            assertEquals(1, told.size(), "job " + job);
-            assertTrue(told.get(0).contains("CPU binding by core"), told.get(0));
-            assertTrue(told.get(0).contains("libhwloc"), told.get(0));
-        }
     }
 
     @Test

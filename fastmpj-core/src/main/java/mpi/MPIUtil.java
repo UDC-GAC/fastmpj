@@ -153,7 +153,24 @@ class MPIUtil
         }
     }
 
-    static void CPUBinding(Device device)
+    /*
+     * A binding by core was asked for: a rank that cannot do it must not run unbound, so it is an error. Showing the binding is only
+     * information, so what stops that is a warning.
+     */
+    static String bindingFailed(String problem, String cpuBinding, Throwable cause) throws MPIException
+    {
+        if(cpuBinding.split(":", 2)[0].equalsIgnoreCase("core"))
+        {
+            LOG.log(System.Logger.Level.ERROR, () -> "CPU binding failed: reason=" + problem + ", cpu.bind=" + cpuBinding, cause);
+            throw new MPIErrOther("Error in MPI.Init() method: CPU binding failed: " + problem);
+        }
+
+        System.err.println("WARNING: CPU binding error: " + problem + ". The binding cannot be displayed");
+        LOG.log(System.Logger.Level.WARNING, () -> "CPU binding ignored: reason=" + problem + ", cpu.bind=" + cpuBinding, cause);
+        return null;
+    }
+
+    static void CPUBinding(Device device) throws MPIException
     {
         String cpuBinding = System.getProperty("cpu.bind");
 
@@ -165,8 +182,7 @@ class MPIUtil
 
         if(topologyFile == null)
         {
-            System.err.println("WARNING: CPU binding error: the hwloc.topology property is not set. CPU binding is ignored");
-            LOG.log(System.Logger.Level.WARNING, "CPU binding ignored: reason=the hwloc.topology property is not set, cpu.bind=" + cpuBinding);
+            bindingFailed("the hwloc.topology property is not set", cpuBinding, null);
             return;
         }
 
@@ -182,8 +198,7 @@ class MPIUtil
         }
         catch(LinkageError e)
         {
-            System.err.println("WARNING: CPU binding was requested but the jhwloc library is not available ("+e+"). CPU binding is ignored");
-            LOG.log(System.Logger.Level.WARNING, "CPU binding ignored: reason=the jhwloc library is not available, cpu.bind=" + cpuBinding, e);
+            bindingFailed("the jhwloc library is not available (" + e + ")", cpuBinding, e);
         }
     }
 
