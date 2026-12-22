@@ -912,7 +912,7 @@ class NIODeviceUtil
 
     /**
      * Receives the type and the header of the next message of a channel with one read (they are always sent together), leaves the fields of the header
-     * in {@code header} for the method that handles the message, and returns the type. It is called by the selector thread only.
+     * in {@code header} for the method that handles the message, and returns the type. Only the thread that holds the right to progress calls it (see {@link NIOProgress}).
      *
      * @param byteBuffer a buffer of at least MESSAGE_OVERHEAD bytes
      * @throws XxDevException if the peer closed the channel or it failed

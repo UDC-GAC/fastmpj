@@ -12,7 +12,6 @@ class NIOByteBufferPool
     private static final System.Logger LOG = System.getLogger(NIOByteBufferPool.class.getName());
 
     /* ByteBuffer types */
-    static final int BYTE_BUFFER_MESSAGE_TYPE = 0;
     static final int BYTE_BUFFER_EAGER_SEND_MESSAGE = 2;
     static final int BYTE_BUFFER_EAGER_RECEIVE_MESSAGE = 3;
     static final int BYTE_BUFFER_RENDEZVOUS_CONTROL_START_MESSAGE = 4;
@@ -20,8 +19,6 @@ class NIOByteBufferPool
 
     /* Used for receiving the message type and the message header with one read */
     private static ByteBuffer messageTypeBuffer = ByteBuffer.allocateDirect(NIODeviceUtil.MESSAGE_OVERHEAD);
-    /* This semaphore is used to hold lock on messageTypeBuffer */
-    private static Semaphore messageTypeBufferSemaphore = new Semaphore(1);
 
     /* Used for sending eager messages  */
     private static ByteBuffer eagerSendByteBuffer = ByteBuffer.allocateDirect(NIODevice.psl+NIODeviceUtil.MESSAGE_OVERHEAD);
@@ -50,8 +47,7 @@ class NIOByteBufferPool
     private static final ThreadLocal<ByteBuffer> rendezvousChunkByteBuffer = new ThreadLocal<>();
 
     /**
-     * The buffer for the message type and header. The selector thread holds its permit while it lives; whoever holds the right to progress (see
-     * {@link NIOProgress}) uses it, one at a time.
+     * The buffer for the message type and header. Only whoever holds the right to progress (see {@link NIOProgress}) may use it or move its position.
      */
     static ByteBuffer messageTypeBuffer()
     {
@@ -105,12 +101,6 @@ class NIOByteBufferPool
         {
             switch(type)
             {
-                case BYTE_BUFFER_MESSAGE_TYPE:
-                {
-                    NIOByteBufferPool.messageTypeBufferSemaphore.acquire();
-                    messageTypeBuffer.clear();
-                    return messageTypeBuffer;
-                }
                 case BYTE_BUFFER_EAGER_SEND_MESSAGE:
                 {
                     NIOByteBufferPool.eagerSendByteBufferSemaphore.acquire();
@@ -148,7 +138,6 @@ class NIOByteBufferPool
     {
         switch(type)
         {
-            case BYTE_BUFFER_MESSAGE_TYPE: messageTypeBufferSemaphore.release();break;
             case BYTE_BUFFER_EAGER_SEND_MESSAGE: eagerSendByteBufferSemaphore.release();break;
             case BYTE_BUFFER_EAGER_RECEIVE_MESSAGE: eagerReceiveByteBufferSemaphore.release();break;
             case BYTE_BUFFER_RENDEZVOUS_CONTROL_START_MESSAGE: rendezvousControlStartByteBufferSemaphore.release();break;
