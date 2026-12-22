@@ -75,16 +75,16 @@
 		<maven.source.plugin.version>3.4.0</maven.source.plugin.version>
 		<maven.assembly.plugin.version>3.8.0</maven.assembly.plugin.version>
 		<maven.dependency.plugin.version>3.11.0</maven.dependency.plugin.version>
-		<maven.surefire.plugin.version>3.6.1</maven.surefire.plugin.version>
-		<maven.failsafe.plugin.version>3.6.1</maven.failsafe.plugin.version>
+		<maven.surefire.plugin.version>3.7.0</maven.surefire.plugin.version>
+		<maven.failsafe.plugin.version>3.7.0</maven.failsafe.plugin.version>
 		<maven.help.plugin.version>3.6.0</maven.help.plugin.version>
 		<!--
 			JUnit 5 runs on Java 8 or later. The tests run in the JVM of the build, so this keeps the whole build,
 			integration tests included, working on Java 11 (JUnit 6 needs Java 17).
 		-->
-		<junit.version>5.14.4</junit.version>
+		<junit.version>5.14.5</junit.version>
 		<jacoco.version>0.8.16</jacoco.version>
-		<spotless.version>3.11.0</spotless.version>
+		<spotless.version>3.12.0</spotless.version>
 	</properties>
 
 	<dependencyManagement>
