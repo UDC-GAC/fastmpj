@@ -178,18 +178,32 @@ class CpuBindingIT
 
     @ParameterizedTest
     @ValueSource(strings = {"niodev", "smdev"})
-    void withoutTheLibraryTheJobRunsUnboundAndSaysSo(String device) throws IOException
+    void withoutTheLibraryBindingByCoreIsAnErrorAndNoRankRuns(String device) throws IOException
     {
         try(FastMpjHome home = FastMpjHome.extract(tmp, "without-jhwloc-" + device))
         {
             Files.deleteIfExists(home.path().resolve("lib").resolve(FastMpjHome.JHWLOC_LIBRARY));
 
             Result result = affinity(home, device, "-cpu-bind", "core");
-            Set<Integer>[] cpus = cpusOfTheRanks(result);
+
+            assertNotEquals(0, result.exitCode(), result.toString());
+            assertTrue(result.contains("-cpu-bind core was requested but the hwloc topology could not be obtained"), result.toString());
+            assertFalse(AFFINITY.matcher(result.output()).find(), "no rank runs\n" + result);
+        }
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {"niodev", "smdev"})
+    void withoutTheLibraryDisplayingTheBindingOnlyWarns(String device) throws IOException
+    {
+        try(FastMpjHome home = FastMpjHome.extract(tmp, "no-display-" + device))
+        {
+            Files.deleteIfExists(home.path().resolve("lib").resolve(FastMpjHome.JHWLOC_LIBRARY));
+
+            Result result = affinity(home, device, "-display-binding");
 
             assertEquals(0, result.exitCode(), result.toString());
-            assertTrue(result.contains("CPU binding by core was requested but the hwloc topology could not be obtained"), result.toString());
-            assertEquals(cpus[0], cpus[1], "the ranks are not bound\n" + result);
+            assertTrue(result.contains("-display-binding was requested but the hwloc topology could not be obtained"), result.toString());
         }
     }
 }

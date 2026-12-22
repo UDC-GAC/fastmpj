@@ -103,7 +103,7 @@ every method:
   such as `LD_LIBRARY_PATH` in your shell does not reach the daemons.
 
 This matters for what the daemons have to load. The most common case is CPU binding: `libjhwloc.so` needs
-`libhwloc.so.15`, and if a daemon cannot find it the ranks run without binding and `fmpjrun` prints a warning
+`libhwloc.so.15`, and if a daemon cannot find it a job with `-cpu-bind core` does not start
 (see [native-build.md](native-build.md#notes-on-each-component)). With `ssh`, put `libhwloc.so.15` in
 `$FMPJ_HOME/lib`, next to `libjhwloc.so`, whose directory is searched.
 
