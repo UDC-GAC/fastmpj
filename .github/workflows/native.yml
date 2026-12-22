@@ -31,6 +31,10 @@ jobs:
           distribution: temurin
           java-version: ${{ matrix.java }}
           cache: maven
+          # A cache of its own: with a shared key, the job that ends first saves it, with only what that job downloaded
+          cache-dependency-path: |
+            **/pom.xml
+            .github/workflows/native.yml
 
       - name: Install the build dependencies
         run: |
