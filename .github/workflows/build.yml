@@ -55,7 +55,7 @@ jobs:
         env:
           HWLOC_HOME: /usr
         run: |
-          version=$(mvn -B -q help:evaluate -Dexpression=jhwloc.version -DforceStdout)
+          version=$(mvn -B -q help:evaluate -Dexpression=jhwloc.version -DforceStdout) || { echo "$version"; exit 1; }
           if [ -d "$HOME/.m2/repository/es/udc/gac/jhwloc/$version" ]; then
             echo "jhwloc $version is already in ~/.m2"
           else

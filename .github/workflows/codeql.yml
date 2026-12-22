@@ -51,7 +51,7 @@ jobs:
         env:
           HWLOC_HOME: /usr
         run: |
-          version=$(mvn -B -q help:evaluate -Dexpression=jhwloc.version -DforceStdout)
+          version=$(mvn -B -q help:evaluate -Dexpression=jhwloc.version -DforceStdout) || { echo "$version"; exit 1; }
           git clone --depth 1 --branch "v$version" https://github.com/UDC-GAC/jhwloc.git "$RUNNER_TEMP/jhwloc"
           mvn -B -f "$RUNNER_TEMP/jhwloc/pom.xml" install
 
