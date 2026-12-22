@@ -47,7 +47,7 @@ jobs:
         env:
           HWLOC_HOME: /usr
         run: |
-          version=$(mvn -B -q help:evaluate -Dexpression=jhwloc.version -DforceStdout)
+          version=$(mvn -B -q help:evaluate -Dexpression=jhwloc.version -DforceStdout) || { echo "$version"; exit 1; }
           if [ -d "$HOME/.m2/repository/es/udc/gac/jhwloc/$version" ]; then
             echo "jhwloc $version is already in ~/.m2"
           else
@@ -62,7 +62,7 @@ jobs:
           EVENT: ${{ github.event_name }}
           TAG: ${{ github.ref_name }}
         run: |
-          version=$(mvn -B -q help:evaluate -Dexpression=project.version -DforceStdout)
+          version=$(mvn -B -q help:evaluate -Dexpression=project.version -DforceStdout) || { echo "$version"; exit 1; }
           echo "version=$version" >> "$GITHUB_OUTPUT"
           echo "The pom says $version"
           if [ "$EVENT" = "push" ]; then

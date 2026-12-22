@@ -44,6 +44,10 @@ jobs:
           distribution: temurin
           java-version: ${{ matrix.java }}
           cache: maven
+          # A cache of its own: with a shared key, the job that ends first saves it, with only what that job downloaded
+          cache-dependency-path: |
+            **/pom.xml
+            .github/workflows/build.yml
 
       - name: Install hwloc
         run: sudo apt-get update && sudo apt-get install -y --no-install-recommends libhwloc-dev
@@ -55,7 +59,7 @@ jobs:
         env:
           HWLOC_HOME: /usr
         run: |
-          version=$(mvn -B -q help:evaluate -Dexpression=jhwloc.version -DforceStdout)
+          version=$(mvn -B -q help:evaluate -Dexpression=jhwloc.version -DforceStdout) || { echo "$version"; exit 1; }
           if [ -d "$HOME/.m2/repository/es/udc/gac/jhwloc/$version" ]; then
             echo "jhwloc $version is already in ~/.m2"
           else
