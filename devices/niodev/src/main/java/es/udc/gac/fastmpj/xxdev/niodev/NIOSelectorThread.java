@@ -42,7 +42,8 @@ class NIOSelectorThread extends Thread
     {
         LOG.log(Level.DEBUG, () -> "Selector thread started: rank=" + NIODevice.myRank);
 
-        ByteBuffer byteBuffer = NIOByteBufferPool.getByteBuffer(NIOByteBufferPool.BYTE_BUFFER_MESSAGE_TYPE);
+        /* Shared with the threads that drive the progress: only the holder of that right may touch it, so it is not cleared here */
+        ByteBuffer byteBuffer = NIOByteBufferPool.messageTypeBuffer();
 
         try
         {
@@ -62,8 +63,6 @@ class NIOSelectorThread extends Thread
         {
             throw new XxDevException(ioe);
         }
-
-        NIOByteBufferPool.putByteBuffer(NIOByteBufferPool.BYTE_BUFFER_MESSAGE_TYPE);
 
         LOG.log(Level.DEBUG, () -> "Selector thread exited: rank=" + NIODevice.myRank);
     }

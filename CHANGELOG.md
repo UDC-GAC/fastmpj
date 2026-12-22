@@ -22,6 +22,9 @@ Releases up to 1.0_7 used the `major.minor_patch` scheme. Their entries below ke
 
 ## [Unreleased]
 
+### Fixed
+- **niodev:** `MPI.Init` could abort with an `ArrayIndexOutOfBoundsException` when the selector thread of a process started late: it reset the buffer of the message headers while the thread of the user was reading from it.
+
 ## [2.0.0] - 2026-12-22
 
 ### Added
