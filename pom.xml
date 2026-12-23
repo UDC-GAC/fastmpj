@@ -5,7 +5,7 @@
 
 	<groupId>es.udc.gac</groupId>
 	<artifactId>fastmpj</artifactId>
-	<version>2.0.1-SNAPSHOT</version>
+	<version>2.0.1</version>
 	<packaging>pom</packaging>
 
 	<name>FastMPJ</name>
@@ -58,7 +58,7 @@
 		<!-- Set to true by the CI job on JDK 11 so that any compiler warning fails the build -->
 		<fastmpj.failOnWarning>false</fastmpj.failOnWarning>
 		<!-- Fixed timestamp for reproducible builds. Update it when a release is made -->
-		<project.build.outputTimestamp>2026-12-22T00:00:00Z</project.build.outputTimestamp>
+		<project.build.outputTimestamp>2026-12-23T00:00:00Z</project.build.outputTimestamp>
 
 		<!-- The modules that are direct children of this directory find the root of the repository here; the others override it -->
 		<fastmpj.license.dir>${project.basedir}/..</fastmpj.license.dir>

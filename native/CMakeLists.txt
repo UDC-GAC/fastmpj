@@ -7,7 +7,7 @@
 #
 # See docs/native-build.md for the options of each device.
 cmake_minimum_required(VERSION 3.16)
-project(fastmpj-native VERSION 2.0.0 LANGUAGES C)
+project(fastmpj-native VERSION 2.0.1 LANGUAGES C)
 
 # ctest runs the tests that need no hardware (ibvx_socket_test, copy_pool_test)
 enable_testing()
