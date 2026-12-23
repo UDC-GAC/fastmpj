@@ -20,6 +20,11 @@ Releases up to 1.0_7 used the `major.minor_patch` scheme. Their entries below ke
 | `1.0_6` | `1.0.6` |
 | `1.0_7` | `1.0.7` |
 
+## [Unreleased]
+
+### Added
+- **runtime:** `-env NAME`, without a value, gives the ranks the value that the variable has in the shell that runs `fmpjrun` or `fmpjexec`; it is an error if the shell does not have it.
+
 ## [2.0.1] - 2026-12-23
 
 ### Changed

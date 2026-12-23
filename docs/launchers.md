@@ -103,10 +103,12 @@ and the ranks that they start, get it:
 - `ssh`: only `FMPJ_HOME`, `JAVA_HOME` and `DISPLAY` are set in the command that runs on each node. A variable
   such as `LD_LIBRARY_PATH` in your shell does not reach the daemons.
 
-To set a variable in the ranks, whatever the method, use `-env NAME=value`, once for each variable:
+To set a variable in the ranks, whatever the method, use `-env NAME=value`, once for each variable. `-env NAME`,
+without a value, gives the ranks the value that the variable has in the shell that runs the command (as `mpirun -x
+NAME`), and is an error if the shell does not have it:
 
 ```sh
-fmpjrun -np 8 -hostfile hosts -env OMP_NUM_THREADS=4 -class example.Main
+fmpjrun -np 8 -hostfile hosts -env OMP_NUM_THREADS=4 -env LD_LIBRARY_PATH -class example.Main
 ```
 
 The value is sent to the daemons over the network without encryption (see [security.md](security.md)). `-env`
