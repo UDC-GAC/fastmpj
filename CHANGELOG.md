@@ -30,6 +30,7 @@ Releases up to 1.0_7 used the `major.minor_patch` scheme. Their entries below ke
 - **niodev:** `MPI.Init` waited for ever, without a message, for a process that could not be reached (a node that is off the network, or a firewall that drops the packets). It now fails after `CONNECT_TIMEOUT` seconds (300 by default, in `niodev.properties`) and says which process is missing.
 - **niodev:** a job could block in `MPI.Init` if a large one had ended less than a minute before, because every connection reserved a local port of the node, and a job of several hundred processes needed more than there are. The connections now share the local ports. The network that is used does not change: it is the one of the names of the nodes.
 - **smdev:** a `send` released the receiver before it had finished its own work, so in exchanges such as a ping-pong the answer often arrived before the receive for it was posted and was copied twice. Messages of 32 KiB were about 25% slower than in 1.0_7 for this.
+- **native:** IBVX did not build with GCC 15 or later, which use the C23 standard by default.
 - **runtime:** the `ssh` bootstrap method (and `grid_engine`) failed when the login shell of the user in the nodes was `csh`, `tcsh` or `fish`: with `csh` and `tcsh` the daemon was not started, and with `fish` it did not receive its secret. The command is now run by `/bin/sh`.
 
 ## [2.0.1] - 2026-12-23
