@@ -77,6 +77,21 @@ class DaemonIT
                 "the daemon did not start on port " + port);
     }
 
+    @Test
+    void aVariableGivenByNameTakesTheValueOfTheShellThatRunsTheJob()
+    {
+        startDaemon();
+
+        String[] args = {"-np", "1", "-hostfile", hostfile.toString(), "-dev", "niodev", "-dport", String.valueOf(Ports.freeRange(1)), "-cp",
+                TestApps.classes().toString(), "-Decho.env=FMPJ_IT_PROBE", "-env", "FMPJ_IT_PROBE", "-class", TestApps.ECHO};
+
+        // The daemon was started without the variable: only the command has it
+        Result result = fastmpj.startIn(tmp, Map.of("FMPJ_IT_PROBE", "from=the shell"), "fmpjexec", args).await(Duration.ofSeconds(60));
+
+        assertEquals(0, result.exitCode(), result.toString());
+        assertTrue(result.output().lines().anyMatch(line -> line.equals("env FMPJ_IT_PROBE=from=the shell")), result.toString());
+    }
+
     private Result scan()
     {
         return fastmpj.run(Duration.ofSeconds(20), "fmpjdscan", "-host", "localhost", "-port", String.valueOf(port));

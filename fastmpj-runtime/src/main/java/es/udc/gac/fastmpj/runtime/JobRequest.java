@@ -2,6 +2,7 @@ package es.udc.gac.fastmpj.runtime;
 
 import java.util.HashMap;
 import java.util.Map;
+import java.util.function.Function;
 import java.util.jar.Manifest;
 
 import es.udc.gac.fastmpj.runtime.allocation.FMPJAllocationFillupStrategy;
@@ -37,6 +38,12 @@ final class JobRequest
 
     /** @throws FMPJUsageException if the options cannot be used together or there is no application */
     static JobRequest parse(CommandLine line)
+    {
+        return parse(line, System::getenv);
+    }
+
+    /** @param shell the value of a variable of the shell that runs the command, null if it does not have it */
+    static JobRequest parse(CommandLine line, Function<String, String> shell)
     {
         JobSpec.Builder job = JobSpec.builder();
         boolean runjar = line.has("jar"), runclass = line.has("class");
@@ -79,7 +86,19 @@ final class JobRequest
         {
             // The value is everything after the first '=': it may contain others or be empty
             int equals = variable.indexOf('=');
-            env.put(variable.substring(0, equals), variable.substring(equals+1));
+
+            if(equals >= 0)
+                env.put(variable.substring(0, equals), variable.substring(equals+1));
+            else
+            {
+                String value = shell.apply(variable);
+
+                if(value == null)
+                    throw new FMPJUsageException("-env " + variable + ": the variable is not set in this shell, give it a value with -env "
+                            + variable + "=value");
+
+                env.put(variable, value);
+            }
         }
 
         job.env(env);

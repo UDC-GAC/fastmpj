@@ -245,7 +245,7 @@ class CommandLineIT
     }
 
     @Test
-    void anEnvironmentVariableNeedsAnEqualsSign()
+    void anEnvironmentVariableWithoutAValueHasToBeInTheShell()
     {
         Result result = invoke("fmpjrun", "-env", "NOVALUE", "-class", "es.udc.gac.fastmpj.examples.HelloWorld");
 
