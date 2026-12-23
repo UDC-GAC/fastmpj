@@ -215,6 +215,14 @@ if("jhwloc" IN_LIST FMPJ_SELECTED)
 		# jhwloc brings its own JNI headers, which are committed next to its C files
 		target_include_directories(jhwloc PRIVATE ${HWLOC_INCLUDE_DIR})
 		target_link_libraries(jhwloc PRIVATE ${HWLOC_LIBRARY})
+		# A daemon started by ssh does not have the environment of the shell that built this, so an hwloc out of the system
+		# directories is recorded after $ORIGIN. Not with INSTALL_RPATH_USE_LINK_PATH, which omits the directories of LIBRARY_PATH.
+		get_filename_component(FMPJ_HWLOC_LIBDIR "${HWLOC_LIBRARY}" DIRECTORY)
+		if(NOT FMPJ_HWLOC_LIBDIR MATCHES "^(/usr)?/lib(32|64)?(/${CMAKE_LIBRARY_ARCHITECTURE})?$")
+			set_property(TARGET jhwloc APPEND PROPERTY INSTALL_RPATH "${FMPJ_HWLOC_LIBDIR}")
+		endif()
+		# RUNPATH and not RPATH, whatever the default of the linker is, so that LD_LIBRARY_PATH can still replace that hwloc
+		target_link_options(jhwloc PRIVATE "LINKER:--enable-new-dtags")
 		list(APPEND FMPJ_BUILT jhwloc)
 	endif()
 endif()

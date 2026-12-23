@@ -104,8 +104,9 @@ every method:
 
 This matters for what the daemons have to load. The most common case is CPU binding: `libjhwloc.so` needs
 `libhwloc.so.15`, and if a daemon cannot find it a job with `-cpu-bind core` does not start
-(see [native-build.md](native-build.md#notes-on-each-component)). With `ssh`, put `libhwloc.so.15` in
-`$FMPJ_HOME/lib`, next to `libjhwloc.so`, whose directory is searched.
+(see [native-build.md](native-build.md#notes-on-each-component)). `libjhwloc.so` records the directory of the
+hwloc that it was built against, so nothing else is needed if every node has it at that path. If not, put
+`libhwloc.so.15` in `$FMPJ_HOME/lib`, next to `libjhwloc.so`, whose directory is searched first.
 
 ### manual
 
