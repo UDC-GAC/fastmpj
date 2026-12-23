@@ -6,6 +6,7 @@
 #include "IBVBufferCache.h"
 #include "IBVRequestList.h"
 #include "utils.h"
+#include "tcp_exchange.h"
 
 extern int errno;
 
@@ -17,9 +18,10 @@ uint16_t rank = 0;			/* Process rank */
 int rndv_threshold = 0;			/* Rendezvous Threshold */
 int init_port = 0;			/* Initial listen port */
 int ibvx_init = 0;			/* IBVX_Init method */
-char *TCP_INIT_V1 = "TCP_V1";		/* IBVX_Init TCP method (version 1) */
-char *TCP_INIT_V2 = "TCP_V2";		/* IBVX_Init TCP method (version 2) */
-char *TCP_INIT_V3 = "TCP_V3";		/* IBVX_Init TCP method (version 3) */
+char *TCP_INIT = "TCP";			/* IBVX_Init TCP method */
+char *TCP_INIT_V1 = "TCP_V1";		/* Two TCP methods that were removed: the names are accepted, with a warning, and mean TCP */
+char *TCP_INIT_V2 = "TCP_V2";
+char *TCP_INIT_V3 = "TCP_V3";		/* The name that TCP had when there were three TCP methods */
 char *RDMA_CM_INIT = "RDMA_CM";		/* IBVX_Init RDMA_CM method */
 extern ibvx_rdma_device rdma_device;	/* RDMA device type, defined in ibv.c */
 char *rdma_device_name = NULL;		/* RDMA device name */
@@ -74,12 +76,8 @@ static int IBV_Init_RDMA_CM();
 static int IBV_Init_TCP();
 static int IBV_Finalize_RDMA_CM();
 static int IBV_Finalize_TCP();
-static int IBV_Barrier_TCP();
 static int IBV_Barrier_IBV();
 static int IBV_Context();
-static int TCP_Connecting_Loop_v1(IBV_TCP_Conn_Data *conn_data, IBV_TCP_Conn_Data my_data);
-static int TCP_Connecting_Loop_v2(IBV_TCP_Conn_Data *conn_data, IBV_TCP_Conn_Data my_data);
-static int TCP_Connecting_Loop_v3(IBV_TCP_Conn_Data *conn_data, IBV_TCP_Conn_Data my_data);
 
 
 extern int max_recv_wr;
@@ -231,18 +229,16 @@ int IBV_Init(int *argc, char **argv)
 
 	switch(ibvx_init)
 	{
-		case IBVX_TCP_INIT_V1:
-		case IBVX_TCP_INIT_V2:
-		case IBVX_TCP_INIT_V3:
+		case IBVX_TCP_INIT:
 		{
 			if(IBV_Init_TCP() == -1)
-                                return -1;
-
-			if(nprocs > 1)
-                        {
-				if(IBV_Barrier_TCP() == -1)
-                                	return -1;
+			{
+				TCP_ExchangeClose();
+				return -1;
 			}
+
+			if(nprocs > 1 && TCP_ExchangeBarrier() == -1)
+				return -1;
 		}break;
 		case IBVX_RDMA_CM_INIT:
 		{
@@ -333,9 +329,7 @@ int IBV_Finalize()
 
 	switch(ibvx_init)
         {
-                case IBVX_TCP_INIT_V1:
-		case IBVX_TCP_INIT_V2:
-		case IBVX_TCP_INIT_V3:
+                case IBVX_TCP_INIT:
                 {
                         if(IBV_Finalize_TCP() == -1)
                                 return -1;
@@ -719,7 +713,12 @@ static int IBV_Init_TCP()
 	uint64_t id;
 	IBV_TCP_Conn_Data *conn_data = NULL;
 	IBV_TCP_Conn_Data my_data;
+	uint32_t *qp_nums = NULL;
 	IBV_Buffer *buffer = NULL;
+
+	/* Before anything slow, so that the other processes find rank 0 there */
+	if(nprocs > 1 && TCP_ExchangeListen() == -1)
+		return -1;
 
 	/* Open the specified port of the RDMA device */
 	if((context=OpenRDMADevice(rdma_device_name,ib_port)) == NULL)
@@ -730,6 +729,7 @@ static int IBV_Init_TCP()
 		return -1;
 
 	/* Common data to send to all the nodes: RANK, LID, MTU, GID */
+	memset(&my_data,0,sizeof(my_data));
 	my_data.rank = rank;
 	my_data.lid = atributosPort.lid;
 	my_data.gid_index = ib_port_gid_index;
@@ -771,29 +771,37 @@ static int IBV_Init_TCP()
 
 	if(nprocs > 1)
 	{
-		switch(ibvx_init)
+		if((qp_nums=(uint32_t*)calloc(nprocs,sizeof(uint32_t))) == NULL)
 		{
-			case IBVX_TCP_INIT_V1:
+			perror("IBV_Init_TCP(): calloc");
+			return -1;
+		}
+
+		for(i=0;i<nprocs;i++)
+		{
+			if(i!=rank)
 			{
-				if(TCP_Connecting_Loop_v1(conn_data,my_data) == -1)
+				if((qps[i] = CreateQP_RC(pd,cq,cq,ib_port)) == NULL)
 					return -1;
-			}break;
-			case IBVX_TCP_INIT_V2:
-	                {
-                	        if(TCP_Connecting_Loop_v2(conn_data,my_data) == -1)
-        	                        return -1;
-	                }break;
-			case IBVX_TCP_INIT_V3:
-        	        {
-	                        if(TCP_Connecting_Loop_v3(conn_data,my_data) == -1)
-                	                return -1;
-        	        }break;
-			default:
-			{
-				fprintf(stderr,"Rank %u->IBV_Init_TCP(): This should never happen (errorcode %d)\n",rank, ibvx_init);
-                	        return -1;
+
+				qp_nums[i] = qps[i]->qp_num;
 			}
 		}
+
+		if(TCP_ExchangeData(conn_data,&my_data,qp_nums) == -1)
+			return -1;
+
+		free(qp_nums);
+
+		#ifdef DEBUG7
+		for(i=0;i<nprocs;i++)
+		{
+			char rgid[INET6_ADDRSTRLEN];
+
+			if(i!=rank)
+				fprintf(stderr,"Rank %u->IBV_Init_TCP(): Data connection for Rank %d (%s): LID %u, Active MTU %d, QPN 0x%x, GID %s, GID index %d\n",rank,i,process[i],conn_data[i].lid,ConvertEnumMTU(conn_data[i].mtu),conn_data[i].qp_num,inet_ntop(AF_INET6,&conn_data[i].gid,rgid,sizeof(rgid)),conn_data[i].gid_index);
+		}
+		#endif
 	}
 
 	/* Create the pool of registered send buffers */
@@ -935,89 +943,6 @@ static int IBV_Barrier_IBV()
 		fprintf(stderr,"IBV_Barrier_IBV: Rank %u->Received from %u\n",rank,status.rankSrc);
 		#endif
 	}
-	return 0;
-}
-
-static int IBV_Barrier_TCP()
-{
-	int i;
-	int sl;
-	int ss;
-	int temp[nprocs];
-	int ping=rank;
-	socklen_t address_size=sizeof(struct sockaddr_storage);
-	struct sockaddr_storage their_addr;
-
-	if(rank == 0)
-	{
-		/* Listening socket */
-		if((sl=createSocketTCP(NULL,ports[rank],1)) == -1)
-        	        return -1;
-
-		/* Receive from the other processes */
-		for(i=1;i<nprocs;i++)
-		{
-			if((temp[i]=accept(sl,(struct sockaddr *)&their_addr,&address_size)) == -1)
-			{   
-				perror("IBV_Barrier_TCP(): accept");    
-				return -1;  
-			}
-  
-			/* Recibimos ping */  
-			if (recv(temp[i],&ping,sizeof(int),MSG_WAITALL)==-1)   
-			{   
-				perror("IBV_Barrier_TCP(): recv master");    
-				return -1;  
-			}
-			#ifdef DEBUG2
-			fprintf(stderr,"IBV_Barrier_TCP(): Rank %u receives from rank %u\n",rank,ping);
-			#endif
-		}
-
-		ping=0;
-		for(i=1;i<nprocs;i++)
-		{	
-			/* Send ping to process i */  
-			if (send(temp[i],&ping,sizeof(int),0) == -1)   
-			{		   
-				perror("IBV_Barrier_TCP(): send master");    
-				return -1;  
-			}
-			close(temp[i]);
-			#ifdef DEBUG2
-			fprintf(stderr,"IBV_Barrier_TCP(): Rank %u sends to rank %u\n",rank,i);
-			#endif
-		}
-		close(sl);
-	}	
-	else
-	{
-		if((ss=createSocketTCP(process[0],ports[0],0)) == -1)
-                        return -1;
-
-		/* Send ping to process 0 */
-		if (send(ss,&ping,sizeof(int),0) == -1)   
-		{  
-			perror ("IBV_Barrier_TCP(): send slave");  
-			return -1; 
-		}
-		#ifdef DEBUG2
-  		fprintf(stderr,"IBV_Barrier_TCP(): Rank %u sends to rank 0\n",rank);
-		#endif
-			
-		/* Receive ping from process 0 */ 
-		if (recv(ss,&ping,sizeof(int),MSG_WAITALL) == -1)
-		{
-			perror ("IBV_Barrier_TCP(): recv slave");  
-			return -1;  
-		}
-		#ifdef DEBUG2
-		fprintf(stderr,"IBV_Barrier_TCP(): Rank %u receives from rank %u\n",rank,ping);
-		#endif
-
-		close(ss);
-	}
-
 	return 0;
 }
 
@@ -2609,7 +2534,7 @@ static int IBV_Context()
 	if((rdma_device = SetupContext(context,ib_port)) == -1)
 		return -1;
 
-	if((ibvx_init == IBVX_TCP_INIT_V1 || ibvx_init == IBVX_TCP_INIT_V2 || ibvx_init == IBVX_TCP_INIT_V3) && (rdma_device == IBVX_RDMA_IWARP_DEVICE))
+	if(ibvx_init == IBVX_TCP_INIT && rdma_device == IBVX_RDMA_IWARP_DEVICE)
 	{
 		fprintf(stderr,"Rank %u->RDMA_CM connection management must be used with iWARP devices\n",rank);
 		return -1;
@@ -2650,461 +2575,6 @@ static int IBV_Context()
 	time = ( t2 > t1 ? t2 - t1 : 0.0 );
 	fprintf(stderr,"Rank %u->IBV_Init_TCP(): IBV_Context creation time %4.6f seconds\n",rank,time);
 	#endif
-
-        return 0;
-}
-
-static int TCP_Connecting_Loop_v1(IBV_TCP_Conn_Data *conn_data, IBV_TCP_Conn_Data my_data)
-{
-        int i,j;
-        int sl = -1;
-        int ss;
-        int temp;
-        socklen_t address_size = sizeof(struct sockaddr);
-	struct sockaddr_storage their_addr;
-        IBV_TCP_Conn_Data data_temp;
-	#ifdef DEBUG7
-	char rgid[33];
-	#endif
-
-	#ifdef DEBUG7
-	if(rank == 0)
-	        fprintf(stderr,"Rank %u->Connecting Loop v2\n",rank);
-        #endif
-
-        /* Listening socket */
-        if(rank != nprocs-1) 
-	{
-		/* Listening socket */
-		if((sl=createSocketTCP(NULL,ports[rank],1)) == -1)
-                        return -1;
-	}
-
-        for(i=0;i<nprocs;i++)
-        {
-                if(rank == i)
-                {
-                        /* Receive the data of the other processes */
-                        for(j=i;j<nprocs-1;j++)
-                        {
-				if((temp=accept(sl,(struct sockaddr *)&their_addr,&address_size)) == -1)
-                                {
-                                        perror("TCP_Connecting_Loop_v2: accept");
-                                        return -1;
-                                }
-
-                                /* Receive the data */
-                                if (recv(temp,&data_temp,sizeof(IBV_TCP_Conn_Data),MSG_WAITALL) == -1)
-                                {
-                                        perror("TCP_Connecting_Loop_v2: recv");
-                                        return -1;
-                                }
-                                conn_data[data_temp.rank].rank = data_temp.rank;
-                                conn_data[data_temp.rank].lid = data_temp.lid;
-                                conn_data[data_temp.rank].qp_num = data_temp.qp_num;
-                                conn_data[data_temp.rank].mtu = data_temp.mtu;
-				conn_data[data_temp.rank].gid = data_temp.gid;
-                                conn_data[data_temp.rank].gid_index = data_temp.gid_index;
-
-                                #ifdef DEBUG7
-                                inet_ntop(AF_INET6, &conn_data[data_temp.rank].gid, rgid, sizeof rgid);
-                                fprintf(stderr,"Rank %u->TCP_Connecting_Loop_v2: Connection from rank %u: LID %u, Active MTU %u, QPN 0x%x, GID %s, GID index %u\n",rank,conn_data[data_temp.rank].rank,conn_data[data_temp.rank].lid,ConvertEnumMTU(conn_data[data_temp.rank].mtu),conn_data[data_temp.rank].qp_num,rgid,conn_data[data_temp.rank].gid_index);
-                                #endif
-
-	                        if((qps[data_temp.rank] = CreateQP_RC(pd,cq,cq,ib_port)) == NULL)
-        	                        return -1;
-
-                	        my_data.qp_num = qps[data_temp.rank]->qp_num;
-
-				/* Send its data to process data_temp.rank */
-                                if(send(temp,&my_data,sizeof(IBV_TCP_Conn_Data),0) == -1)
-                                {
-                                        perror("TCP_Connecting_Loop_v2: send");
-                                        return -1;
-                                }
-                                close(temp);
-                        }
-
-                        if(rank != nprocs-1)
-				close(sl);
-                }
-                else if(rank > i)
-                {
-                        if((qps[i] = CreateQP_RC(pd,cq,cq,ib_port)) == NULL)
-                                return -1;
-
-                        my_data.qp_num = qps[i]->qp_num;
-
-			#ifdef DEBUG7
-			fprintf(stderr,"Rank %u->TCP_Connecting_Loop_v2: Connecting to rank %u (%s:%d)\n",rank,i,process[i],ports[i]);
-			#endif
-
-			if((ss=createSocketTCP(process[i],ports[i],0)) == -1)
-	                        return -1;
-
-                        /* Send its data to process i */
-                        if (send(ss,&my_data,sizeof(IBV_TCP_Conn_Data),0) == -1)
-                        {
-                                perror ("TCP_Connecting_Loop_v2: send");
-                                return -1;
-			}
-
-			if (recv(ss,&data_temp,sizeof(IBV_TCP_Conn_Data),MSG_WAITALL) == -1)
-                        {
-                                perror ("TCP_Connecting_Loop_v2: recv");
-                                return -1;
-                        }
-
-			conn_data[data_temp.rank].rank = data_temp.rank;
-                        conn_data[data_temp.rank].lid = data_temp.lid;
-                        conn_data[data_temp.rank].qp_num = data_temp.qp_num;
-                        conn_data[data_temp.rank].mtu = data_temp.mtu;
-			conn_data[data_temp.rank].gid = data_temp.gid;
-                        conn_data[data_temp.rank].gid_index = data_temp.gid_index;
-
-			#ifdef DEBUG7
-                        inet_ntop(AF_INET6, &conn_data[data_temp.rank].gid, rgid, sizeof rgid);
-                        fprintf(stderr,"Rank %u->TCP_Connecting_Loop_v2: Connection from rank %u: LID %u, Active MTU %u, QPN 0x%x, GID %s, GID index %u\n",rank,conn_data[data_temp.rank].rank,conn_data[data_temp.rank].lid,ConvertEnumMTU(conn_data[data_temp.rank].mtu),conn_data[data_temp.rank].qp_num,rgid,conn_data[data_temp.rank].gid_index);
-                        #endif
-
-                        close(ss);
-                }
-	}
-        return 0;
-}
-
-static int TCP_Connecting_Loop_v2(IBV_TCP_Conn_Data *conn_data, IBV_TCP_Conn_Data my_data)
-{
-        int i,j;
-        int sl = -1;
-        int ss;
-        int temp;
-        socklen_t address_size = sizeof(struct sockaddr);
-	struct sockaddr_storage their_addr;
-        char fin[1];
-        IBV_TCP_Conn_Data data_temp;
-	#ifdef DEBUG7
-	char rgid[33];
-	#endif
-
-	#ifdef DEBUG7
-        if(rank == 0)
-		fprintf(stderr,"Rank %u->Connecting Loop v1\n",rank);
-        #endif
-
-        /* Listening socket */
-	if((sl=createSocketTCP(NULL,ports[rank],1)) == -1)
-        	return -1;
-
-        for(i=0;i<nprocs;i++)
-        {
-                if(rank==i)
-                {
-                        /* Receive the data of the other processes */
-                        for(j=0;j<nprocs-1;j++)
-                        {
-                                if((temp=accept(sl,(struct sockaddr *)&their_addr,&address_size)) == -1)
-                                {
-                                        perror("TCP_Connecting_Loop_v1: accept");
-                                        return -1;
-                                }
-
-                                /* Receive the data */
-                                if (recv(temp,&data_temp,sizeof(IBV_TCP_Conn_Data),MSG_WAITALL) == -1)
-                                {
-                                        perror("TCP_Connecting_Loop_v1: recv");
-                                        return -1;
-                                }
-                                conn_data[data_temp.rank].rank = data_temp.rank;
-                                conn_data[data_temp.rank].lid = data_temp.lid;
-                                conn_data[data_temp.rank].qp_num = data_temp.qp_num;
-                                conn_data[data_temp.rank].mtu = data_temp.mtu;
-				conn_data[data_temp.rank].gid = data_temp.gid;
-				conn_data[data_temp.rank].gid_index = data_temp.gid_index;
-
-				#ifdef DEBUG7
-                                inet_ntop(AF_INET6, &conn_data[data_temp.rank].gid, rgid, sizeof rgid);
-                                fprintf(stderr,"Rank %u->TCP_Connecting_Loop_v1: Connection from rank %u: LID %u, Active MTU %u, QPN 0x%x, GID %s, GID index %u\n",rank,conn_data[data_temp.rank].rank,conn_data[data_temp.rank].lid,ConvertEnumMTU(conn_data[data_temp.rank].mtu),conn_data[data_temp.rank].qp_num,rgid,conn_data[data_temp.rank].gid_index);
-                                #endif
-
-                                if(send(temp,fin,sizeof(fin),0) == -1)
-                                {
-                                        perror("TCP_Connecting_Loop_v1: send");
-                                        return -1;
-                                }
-                                close(temp);
-                        }
-                        close(sl);
-                }
-                else
-                {
-                        if((qps[i] = CreateQP_RC(pd,cq,cq,ib_port)) == NULL)
-                                return -1;
-
-                        my_data.qp_num = qps[i]->qp_num;
-
-			#ifdef DEBUG7
-                        fprintf(stderr,"Rank %u->TCP_Connecting_Loop_v1: Connecting to rank %u (%s:%d)\n",rank,i,process[i],ports[i]);
-                        #endif
-
-			if((ss=createSocketTCP(process[i],ports[i],0)) == -1)
-                        	return -1;
-
-                        /* Send its data to process i */
-                        if (send(ss,&my_data,sizeof(IBV_TCP_Conn_Data),0) == -1)
-                        {
-                                perror ("TCP_Connecting_Loop_v1: send");
-                                return -1;
-                        }
-                        if (recv(ss,fin,sizeof(fin),MSG_WAITALL) == -1)
-                        {
-                                perror ("TCP_Connecting_Loop_v1: recv");
-                                return -1;
-                        }
-                        close(ss);
-                }
-        }
-        return 0;
-}
-
-static int TCP_Connecting_Loop_v3(IBV_TCP_Conn_Data *conn_data, IBV_TCP_Conn_Data my_data)
-{
-        int i,j;
-        int sl;
-        int ss;
-        int t;
-        int *temp;
-        int **qps_num = NULL;
-        int *qps_num_aux;
-        socklen_t address_size = sizeof(struct sockaddr);
-	struct sockaddr_storage their_addr;
-        IBV_TCP_Conn_Data data_temp;
-        IBV_TCP_Conn_Data *conn_data_temp;
-	#ifdef DEBUG7
-	char rgid[33];
-	#endif
-
-        #ifdef DEBUG7
-        if(rank == 0)
-                fprintf(stderr,"Rank %u->Connecting Loop v3\n",rank);
-        #endif
-
-        conn_data[rank].rank = my_data.rank;
-        conn_data[rank].lid = my_data.lid;
-        conn_data[rank].mtu = my_data.mtu;
-
-       	if((qps_num_aux=(int *)calloc(nprocs,sizeof(int))) == NULL)
-        {
-                perror("TCP_Connecting_Loop_v3: calloc");
-                return -1;
-        }
-
-	if(rank == 0)
-	{
-		if((qps_num=(int **)calloc(nprocs,sizeof(int*))) == NULL)
-        	{
-                	perror("TCP_Connecting_Loop_v3: calloc");
-	                return -1;
-        	}
-	}
-
-        for(i=0;i<nprocs;i++)
-        {
-		if (rank == 0)
-		{
-			if((qps_num[i]=(int *)calloc(nprocs,sizeof(int))) == NULL)
-                        {
-                                perror("TCP_Connecting_Loop_v3: calloc");
-                                return -1;
-                        }
-		}
-
-                if(rank != i)
-                {
-                        if((qps[i] = CreateQP_RC(pd,cq,cq,ib_port)) == NULL)
-                                return -1;
-
-			if(rank == 0)
-				qps_num[0][i] = qps[i]->qp_num;
-			else
-           			qps_num_aux[i] = qps[i]->qp_num;            
-                }
-        }
-
-        if(rank == 0)
-        {
-                if((conn_data_temp=(IBV_TCP_Conn_Data*)calloc(nprocs,sizeof(IBV_TCP_Conn_Data))) == NULL)
-                {
-                        perror("TCP_Connecting_Loop_v3: calloc");
-                        return -1;
-                }
-
-		conn_data_temp[0].rank = my_data.rank;
-        	conn_data_temp[0].lid = my_data.lid;
-        	conn_data_temp[0].mtu = my_data.mtu;
-		conn_data_temp[0].gid = my_data.gid;
-		conn_data_temp[0].gid_index = my_data.gid_index;
-
-		/* Listening socket */
-		if((sl=createSocketTCP(NULL,ports[rank],1)) == -1)
-                        return -1;
-
-                if((temp=(int *)calloc(nprocs,sizeof(int))) == NULL)
-                {
-                        perror("TCP_Connecting_Loop_v3: calloc");
-                        return -1;
-                }
-
-                /* Receive the data of the other processes */
-                for(i=1;i<nprocs;i++)
-                {
-			if((t=accept(sl,(struct sockaddr *)&their_addr,&address_size)) == -1)
-                        {
-                                perror("TCP_Connecting_Loop_v3: accept");
-                                return -1;
-                        }
-
-                        /* Receive the data */
-                        if (recv(t,&data_temp,sizeof(IBV_TCP_Conn_Data),MSG_WAITALL) == -1)
-                        {
-                                perror("TCP_Connecting_Loop_v3: recv (1)");
-                                return -1;
-                        }
-
-                        conn_data_temp[data_temp.rank].rank = conn_data[data_temp.rank].rank = data_temp.rank;
-                        conn_data_temp[data_temp.rank].lid = conn_data[data_temp.rank].lid = data_temp.lid;
-                        conn_data_temp[data_temp.rank].qp_num = 0;
-			conn_data[data_temp.rank].qp_num = data_temp.qp_num;
-                        conn_data_temp[data_temp.rank].mtu = conn_data[data_temp.rank].mtu = data_temp.mtu;
-			conn_data_temp[data_temp.rank].gid = conn_data[data_temp.rank].gid = data_temp.gid;
-                        conn_data_temp[data_temp.rank].gid_index = conn_data[data_temp.rank].gid_index = data_temp.gid_index;
-                        temp[data_temp.rank] = t;
-
-			#ifdef DEBUG7
-			inet_ntop(AF_INET6, &conn_data[data_temp.rank].gid, rgid, sizeof rgid);
-			fprintf(stderr,"Rank %u->TCP_Connecting_Loop_v3: Connection from rank %u: LID %u, Active MTU %u, GID %s, GID index %u\n",rank,conn_data[data_temp.rank].rank,conn_data[data_temp.rank].lid,ConvertEnumMTU(conn_data[data_temp.rank].mtu),rgid,conn_data[data_temp.rank].gid_index);
-			#endif
-
-                        if (recv(t,qps_num_aux,sizeof(int)*nprocs,MSG_WAITALL) == -1)
-                        {
-                                perror("TCP_Connecting_Loop_v3: recv (2)");
-                                return -1;
-                        }
-
-                        #ifdef DEBUG8
-                        fprintf(stderr,"Rank %u->TCP_Connecting_Loop_v3: Received QPNs from rank %u: ",rank,data_temp.rank);
-                        #endif
-                        
-			for (j = 0; j < nprocs; j++)
-                        {
-                                qps_num[data_temp.rank][j] = qps_num_aux[j];
-                        	
-				#ifdef DEBUG8
-                                fprintf(stderr,"0x%x ",qps_num_aux[j]);
-                        	#endif
-                        }
-                        #ifdef DEBUG8
-                        fprintf(stderr,"\n");
-                        #endif
-                }
-
-		close(sl);
-
-                for(i=1;i<nprocs;i++)
-                {
-                        #ifdef DEBUG8
-                        fprintf(stderr,"Rank %u->TCP_Connecting_Loop_v3: Sent QPNs to rank %u: ",rank,i);
-                        #endif
-                        
-			for(j=0;j<nprocs;j++)
-                        {
-                                if(j!=i)
-                                        conn_data_temp[j].qp_num = qps_num[j][i];
-
-                                #ifdef DEBUG7
-                                fprintf(stderr,"0x%x ",conn_data_temp[j].qp_num);
-                                #endif
-                        }
-
-                        #ifdef DEBUG8
-                        fprintf(stderr,"\n");
-                       	#endif
-
-			for(j=0;j<nprocs;j++)
-			{
-				/* Send to process i the connection data of process j */
-                        	if(send(temp[i],&(conn_data_temp[j]),sizeof(IBV_TCP_Conn_Data),0) == -1)
-	                        {
-        	                        perror("TCP_Connecting_Loop_v3: send (1)");
-                	                return -1;
-                        	}
-			}
-			close(temp[i]);
-                }
-
-		for(i=0;i<nprocs;i++)
-			free(qps_num[i]);
-
-		free(qps_num);
-                free(conn_data_temp);
-                free(temp);
-        }
-        else
-        {
-                #ifdef DEBUG7
-                fprintf(stderr,"Rank %u->TCP_Connecting_Loop_v3: Connecting to rank %u (%s:%d)\n",rank,0,process[0],ports[0]);
-                #endif
-
-		if((ss=createSocketTCP(process[0],ports[0],0)) == -1)
-                        return -1;
-
-                my_data.qp_num = qps[0]->qp_num;
-
-                /* Send its data to process 0 */
-                if (send(ss,&my_data,sizeof(IBV_TCP_Conn_Data),0) == -1)
-                {
-                        perror ("TCP_Connecting_Loop_v3: send (3)");
-                        return -1;
-                }
-
-                if (send(ss,qps_num_aux,sizeof(int)*nprocs,0) == -1)
-                {
-                        perror("TCP_Connecting_Loop_v3: send (4)");
-                        return -1;
-                }
-                
-		/* Receive from process 0 all the connection data */
-		for(j=0;j<nprocs;j++)
-		{
-			if (recv(ss,&(conn_data[j]),sizeof(IBV_TCP_Conn_Data),MSG_WAITALL) == -1)
-	                {
-        	               	perror ("TCP_Connecting_Loop_v3: recv (3)");
-	        	        return -1;
-        		}
-		}
-
-                #ifdef DEBUG7
-                fprintf(stderr,"Rank %u->TCP_Connecting_Loop_v3: Received QPNs: ",rank);
-                for (j = 0; j < nprocs; j++)
-                        fprintf(stderr,"0x%x ",conn_data[j].qp_num);
-                fprintf(stderr,"\n");
-                #endif
-
-                close(ss);
-        }
-
-        #ifdef DEBUG7
-        for (i = 0; i < nprocs; i++)
-        {
-                if(i!=rank)
-		{
-			inet_ntop(AF_INET6, &conn_data[i].gid, rgid, sizeof rgid);
-                        fprintf(stderr,"Rank %u->TCP_Connecting_Loop_v3: Data connection for Rank %u (%s): LID %u, Active MTU %u, QPN 0x%x, GID %s, GID index %u\n",rank,i,process[i],conn_data[i].lid,ConvertEnumMTU(conn_data[i].mtu),conn_data[i].qp_num,rgid,conn_data[i].gid_index);
-		}
-        }
-        #endif
-        
-	free(qps_num_aux);
 
         return 0;
 }

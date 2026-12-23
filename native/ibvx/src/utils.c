@@ -8,6 +8,7 @@ extern int init_port;
 extern int ibvx_init;
 extern int ibvx_rcache;
 extern int ibvx_connect_timeout;
+extern char *TCP_INIT;
 extern char *TCP_INIT_V1;
 extern char *TCP_INIT_V2;
 extern char *TCP_INIT_V3;
@@ -34,6 +35,8 @@ extern int errno;
  * A client connects to the first address of the name that accepts the connection. A name may resolve to an IPv6 address first while the server listens on
  * IPv4 (or the other way round), so an address that refuses the connection or does not answer is left for the next one; the server may also not be there
  * yet, so if one of them did, all are tried again until ibvx_connect_timeout seconds have passed. If no address can be used at all (no route, invalid), it fails at once.
+ * The time between attempts grows with the time that has passed: a short wait is not made much longer, and in a long one the server that is not there yet
+ * does not get many attempts from each of its clients.
  */
 static int connectTCP(struct addrinfo *res,char *server,char *service)
 {
@@ -43,6 +46,7 @@ static int connectTCP(struct addrinfo *res,char *server,char *service)
 	int c = 1;
 	int retry;
 	int e = 0;
+	double elapsed, pause;
 
 	clock_gettime(CLOCK_MONOTONIC,&start);
 
@@ -84,13 +88,16 @@ static int connectTCP(struct addrinfo *res,char *server,char *service)
 
 		clock_gettime(CLOCK_MONOTONIC,&now);
 
-		if((now.tv_sec - start.tv_sec) + (now.tv_nsec - start.tv_nsec) / 1e9 >= ibvx_connect_timeout)
+		elapsed = (now.tv_sec - start.tv_sec) + (now.tv_nsec - start.tv_nsec) / 1e9;
+
+		if(elapsed >= ibvx_connect_timeout)
 		{
 			fprintf(stderr,"Rank %u->createSocketTCP(): Error: %s:%s did not accept the connection in %d seconds (IBVX_CONNECT_TIMEOUT): %s\n", rank,server,service,ibvx_connect_timeout,strerror(e));
 			return -1;
 		}
 
-		usleep(SLEEP_50MS);
+		pause = elapsed * 1e6 / 8;
+		usleep(pause < CONNECT_RETRY_MIN_US ? CONNECT_RETRY_MIN_US : pause > CONNECT_RETRY_MAX_US ? CONNECT_RETRY_MAX_US : (useconds_t)pause);
 	}
 
 	fprintf(stderr,"Rank %u->createSocketTCP(): Error: unable to connect to %s:%s: %s\n", rank,server,service,strerror(e));
@@ -231,15 +238,20 @@ void checkEnvironment()
 
 	env = getenv("IBVX_INIT");
 
-        if(env)
-	{
-                if((value=ConvertInitMethod2Number(env)) == -1)
-			value = IBVX_INIT_DEFAULT;
-	}
-        else
-                value = ibvx_init;
+	if(env)
+		value = ConvertInitMethod2Number(env);
+	else
+		value = ibvx_init;
 
-        if(value != IBVX_TCP_INIT_V1 && value != IBVX_TCP_INIT_V2 && value != IBVX_TCP_INIT_V3 && value != IBVX_RDMA_CM_INIT)
+	if(value == IBVX_TCP_INIT_V1 || value == IBVX_TCP_INIT_V2)
+	{
+		if(rank == 0)
+			fprintf(stderr,"Rank %u->WARNING: the init method %s was removed, and IBVX uses TCP instead. Set IBVX_INIT=TCP to avoid this warning\n",rank,ConvertNumber2InitMethod(value));
+
+		value = IBVX_TCP_INIT;
+	}
+
+	if(value != IBVX_TCP_INIT && value != IBVX_RDMA_CM_INIT)
         {
                 fprintf(stderr,"Rank %u->Invalid IBVX_INIT method specified. It was changed to default value: %s\n",rank,ConvertNumber2InitMethod(IBVX_INIT_DEFAULT));
                 value = IBVX_INIT_DEFAULT;
@@ -748,8 +760,8 @@ int ConvertInitMethod2Number(char *init)
 	if(strcmp(init,TCP_INIT_V2)==0)
 		return IBVX_TCP_INIT_V2;
 
-	if(strcmp(init,TCP_INIT_V3)==0)
-		return IBVX_TCP_INIT_V3;
+	if(strcmp(init,TCP_INIT)==0 || strcmp(init,TCP_INIT_V3)==0)
+		return IBVX_TCP_INIT;
 
 	if(strcmp(init,RDMA_CM_INIT)==0)
                 return IBVX_RDMA_CM_INIT;
@@ -765,8 +777,8 @@ char* ConvertNumber2InitMethod(int init)
 	if(init == IBVX_TCP_INIT_V2)
 		return "TCP_V2";
 
-	if(init == IBVX_TCP_INIT_V3)
-		return "TCP_V3";
+	if(init == IBVX_TCP_INIT)
+		return "TCP";
 
 	if(init == IBVX_RDMA_CM_INIT)
 		return "RDMA_CM";

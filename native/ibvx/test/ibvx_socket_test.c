@@ -89,6 +89,88 @@ static int listen_ipv4(int *port)
 	return fd;
 }
 
+static long now_us(void)
+{
+	struct timespec t;
+
+	clock_gettime(CLOCK_MONOTONIC, &t);
+	return t.tv_sec * 1000000L + t.tv_nsec / 1000L;
+}
+
+static int cmp_long(const void *a, const void *b)
+{
+	long x = *(const long *)a, y = *(const long *)b;
+
+	return (x > y) - (x < y);
+}
+
+/*
+ * How long after the server starts to listen a client that was already waiting connects, in microseconds: the median of 5 times. The server starts
+ * 105 ms after the client, just after one of the attempts of a client that tries every 50 ms.
+ */
+static long connection_delay(void)
+{
+	long delay[5];
+	int i;
+
+	for(i = 0; i < 5; i++)
+	{
+		int port = free_port(), fd, p[2];
+		long started = 0;
+		pid_t child;
+
+		if(pipe(p) != 0)
+		{
+			perror("pipe");
+			exit(2);
+		}
+
+		if((child = fork()) == 0)
+		{
+			struct sockaddr_in a;
+			int l = socket(AF_INET, SOCK_STREAM, 0);
+			long t;
+
+			memset(&a, 0, sizeof(a));
+			a.sin_family = AF_INET;
+			a.sin_addr.s_addr = htonl(INADDR_LOOPBACK);
+			a.sin_port = htons(port);
+			usleep(105000);
+
+			if(l < 0 || bind(l, (struct sockaddr *)&a, sizeof(a)) != 0 || listen(l, 8) != 0)
+				_exit(2);
+
+			t = now_us();
+
+			if(write(p[1], &t, sizeof(t)) != sizeof(t))
+				_exit(2);
+
+			sleep(5);
+			_exit(0);
+		}
+
+		fd = createSocketTCP("127.0.0.1", port, 0);
+		delay[i] = now_us();
+
+		if(fd < 0 || read(p[0], &started, sizeof(started)) != sizeof(started))
+			started = 0;
+
+		delay[i] -= started;
+
+		if(fd >= 0)
+			close(fd);
+
+		close(p[0]);
+		close(p[1]);
+		kill(child, SIGKILL);
+		waitpid(child, NULL, 0);
+	}
+
+	qsort(delay, 5, sizeof(long), cmp_long);
+	fprintf(stderr, "a client that waits for 105 ms connects %ld us after the server listens\n", delay[2]);
+	return delay[2];
+}
+
 int main(void)
 {
 	int port, listener, fd;
@@ -159,6 +241,8 @@ int main(void)
 
 	kill(child, SIGKILL);
 	waitpid(child, NULL, 0);
+
+	CHECK(connection_delay() < 25000, "a client that waits does not lose much time after the server starts to listen");
 
 	/* Nobody ever listens: the client gives up after the time that it was given */
 	ibvx_connect_timeout = 2;

@@ -1,13 +1,19 @@
 /*
- * Tests of the size of the pools of buffers (no RDMA device needed): how many receive buffers each peer gets from a memory budget, and how the
- * settings that control it are read and checked.
+ * Tests of the settings (no RDMA device needed): how many receive buffers each peer gets from a memory budget, how the settings that control it are read
+ * and checked, and the names of the methods of IBVX_INIT.
  */
 #include <stdint.h>
 #include <stdio.h>
 #include <stdlib.h>
+#include <string.h>
+#include <unistd.h>
 
 int ComputeRecvBuffers(uint64_t budgetBytes,int sendBuffers,uint32_t slotBytes,int peers,int minBuffers,int maxBuffers);
 void checkEnvironment();
+int readConfigurationFile(const char *file);
+char* ConvertNumber2InitMethod(int init);
+extern int ibvx_init;
+extern uint16_t rank;
 extern int buffers_send_num, buffers_recv_num, buffers_recv_min, buffers_recv_max, memory_budget_mb, buffers_control_num, rndv_threshold;
 
 static int failures = 0;
@@ -115,10 +121,113 @@ static void rendezvousThreshold(void)
 	unsetenv("IBVX_RNDV_THRESHOLD");
 }
 
+/* What checkEnvironment writes to the standard error with IBVX_INIT=value in the environment (NULL: not there) */
+static const char *messages(const char *value)
+{
+	static char text[1024];
+	FILE *f = tmpfile();
+	int saved = dup(2);
+	size_t n;
+
+	if(value)
+		setenv("IBVX_INIT", value, 1);
+	else
+		unsetenv("IBVX_INIT");
+
+	fflush(stderr);
+	dup2(fileno(f), 2);
+	checkEnvironment();
+	fflush(stderr);
+	dup2(saved, 2);
+	close(saved);
+	rewind(f);
+	n = fread(text, 1, sizeof(text) - 1, f);
+	text[n] = '\0';
+	fclose(f);
+	return text;
+}
+
+static int method_is(const char *name)
+{
+	const char *used = ConvertNumber2InitMethod(ibvx_init);
+
+	return used != NULL && strcmp(used, name) == 0;
+}
+
+/* IBVX_INIT: there is one method over TCP, and the names that the three old ones had are still accepted */
+static void initMethod(void)
+{
+	static const char *old[] = {"TCP_V1", "TCP_V2"};
+	char home[] = "/tmp/ibvx_config.XXXXXX", etc[64], conf[64];
+	const char *m;
+	FILE *f;
+
+	/* What the other tests left there would give messages too */
+	unsetenv("IBVX_BUFFERS_RECV_MIN");
+	unsetenv("IBVX_BUFFERS_RECV_MAX");
+	unsetenv("IBVX_BUFFERS_RECV");
+	unsetenv("IBVX_BUFFERS_CONTROL");
+	unsetenv("IBVX_MEMORY_BUDGET");
+	rank = 0;
+	checkEnvironment();
+	m = messages("TCP");
+	CHECK(method_is("TCP") && m[0] == '\0', "TCP is a method, without any message");
+	m = messages("TCP_V3");
+	CHECK(method_is("TCP") && m[0] == '\0', "TCP_V3 is another name of TCP, without any message");
+	m = messages("RDMA_CM");
+	CHECK(method_is("RDMA_CM") && m[0] == '\0', "RDMA_CM is a method, without any message");
+
+	for(int i = 0; i < 2; i++)
+	{
+		rank = 0;
+		m = messages(old[i]);
+		CHECK(method_is("TCP") && strstr(m, old[i]) != NULL && strstr(m, "IBVX_INIT=TCP") != NULL, "a method that was removed gives TCP, with a warning that names both");
+		rank = 1;
+		m = messages(old[i]);
+		CHECK(method_is("TCP") && m[0] == '\0', "only rank 0 warns");
+	}
+
+	rank = 0;
+	m = messages("TPC");
+	CHECK(method_is("TCP") && strstr(m, "Invalid IBVX_INIT") != NULL, "an unknown method gives TCP, and says that it is not valid");
+
+	/* The file: what the environment replaces is not warned about */
+	if(mkdtemp(home) == NULL)
+	{
+		perror("mkdtemp");
+		exit(2);
+	}
+
+	snprintf(etc, sizeof(etc), "%s/ibvx.conf", home);
+	snprintf(conf, sizeof(conf), "/ibvx.conf");
+
+	if((f = fopen(etc, "w")) == NULL)
+	{
+		perror("fopen");
+		exit(2);
+	}
+
+	fputs("IBVX_INIT=TCP_V1\n", f);
+	fclose(f);
+	setenv("IBVX_HOME", home, 1);
+	CHECK(readConfigurationFile(conf) == 0, "the file is read");
+	m = messages(NULL);
+	CHECK(method_is("TCP") && strstr(m, "TCP_V1") != NULL, "a removed method in the file is warned about");
+	readConfigurationFile(conf);
+	m = messages("RDMA_CM");
+	CHECK(method_is("RDMA_CM") && m[0] == '\0', "it is not if the environment has another one");
+
+	unlink(etc);
+	rmdir(home);
+	unsetenv("IBVX_HOME");
+	unsetenv("IBVX_INIT");
+}
+
 int main(void)
 {
 	computation();
 	settings();
 	rendezvousThreshold();
+	initMethod();
 	return failures == 0 ? 0 : 1;
 }
