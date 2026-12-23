@@ -1,3 +1,4 @@
+#include <time.h>
 #include "ibv.h"
 #include "ibvx_priv.h"
 #include "ibvx.h"
@@ -43,7 +44,7 @@ IBV_RDMA_CM_Conn_Data *connectionData = NULL;		/* RDMA_CM connection data */
 IBVRequestList requestSendList;		/* Pending send request list */
 IBVRequestList requestRecvList;		/* Pending reception request list */
 IBVBufferCache RDMACache;		/* Cache of registered buffers */
-int ibvx_connect_timeout = IBVX_CONNECT_TIMEOUT_DEFAULT;	/* Seconds to wait for a TCP connection in IBV_Init */
+int ibvx_connect_timeout = IBVX_CONNECT_TIMEOUT_DEFAULT;	/* Seconds to wait in IBV_Init for a TCP connection, or for all those of RDMA_CM */
 int ibvx_rcache = 1;		/* Activate the cache of registered buffers */
 PoolBuffers poolEnvio;			/* Pool of pre-pinned fixed size buffers for sending in Eager protocol */
 PoolBuffers poolControl;		/* Pool of small pre-pinned buffers for control messages, if the device cannot send them inline */
@@ -374,12 +375,46 @@ int IBV_Barrier()
 	return 0;
 }
 
+static double monotonicSeconds()
+{
+	struct timespec t;
+
+	clock_gettime(CLOCK_MONOTONIC,&t);
+
+	return t.tv_sec + t.tv_nsec / 1e9;
+}
+
+/* Says which processes have not connected with this one, and the last error of each */
+static void printNotConnected()
+{
+	int i,missing=0;
+
+	for(i=0;i<nprocs;i++)
+	{
+		IBV_RDMA_CM_Conn_Data *c = &connectionData[i];
+
+		if(i == rank || c->connected || ++missing > MAX_NOT_CONNECTED_PRINTED)
+			continue;
+
+		fprintf(stderr,"Rank %u->IBV_Init_RDMA_CM(): Error: rank %d (%s) did not connect in %d seconds (IBVX_CONNECT_TIMEOUT)",rank,i,process[i],ibvx_connect_timeout);
+
+		if(c->last_error != NULL)
+			fprintf(stderr,", last error: %s (status %d)",c->last_error,c->last_status);
+
+		fprintf(stderr,"\n");
+	}
+
+	if(missing > MAX_NOT_CONNECTED_PRINTED)
+		fprintf(stderr,"Rank %u->IBV_Init_RDMA_CM(): Error: and %d more processes\n",rank,missing-MAX_NOT_CONNECTED_PRINTED);
+}
+
 static int IBV_Init_RDMA_CM()
 {
 	#ifdef DEBUG_CONN_LOOP
 	double t1,t2,time;
 	#endif
-	int i,j,dest,ack=0;
+	int i,j,dest,ack=0,got;
+	double deadline,remaining;
 	struct rdma_cm_event *event = NULL;
 	int totalConnected=1;
 	int route_error=0,rejected_error=0;
@@ -418,9 +453,18 @@ static int IBV_Init_RDMA_CM()
 	t1 = dclock_sec();
 	#endif
 
+	deadline = monotonicSeconds() + ibvx_connect_timeout;
+
 	/* Connecting Loop */
 	while(totalConnected != nprocs)
 	{
+		/* Here and not only when there are no events, because a process that tries again gets one each time */
+		if((remaining = deadline - monotonicSeconds()) <= 0)
+		{
+			printNotConnected();
+			return -1;
+		}
+
                 for(i=0;i<rank;i++)
                 {
 			if(resolved[i] == 0)
@@ -445,9 +489,12 @@ static int IBV_Init_RDMA_CM()
 			}
 		}
 
-		/* Block for events */
-		if(RDMA_CM_GetEvent(event_channel, &event) == -1)
+		/* Wait for events */
+		if((got = RDMA_CM_GetEvent(event_channel, &event, (int)(remaining * 1000) + 1)) == -1)
 			return -1;
+
+		if(got == 1)
+			continue;
 
 		ack = 0;
 
@@ -554,6 +601,7 @@ static int IBV_Init_RDMA_CM()
         	                 		return -1;
 				}
 
+				connectionData[dest].connected = 1;
 				totalConnected++;
 
 				#ifdef DEBUG4
@@ -613,10 +661,15 @@ static int IBV_Init_RDMA_CM()
                                 connectionDataAux = (IBV_RDMA_CM_Conn_Data*)event->id->context;
                                 dest = connectionDataAux->rank;
                                 route_error++;
+				connectionData[dest].last_error = RDMA_CM_GetEventString(event->event);
+				connectionData[dest].last_status = event->status;
 
                                 #ifdef DEBUG4
                                 fprintf(stderr,"Rank %u->IBV_Init_RDMA_CM(): Resolved Route Error for process %u in port %d\n",rank, dest, ports[dest]);
                                 #endif
+
+				/* It may fail at once */
+				usleep(SLEEP_10MS);
 
                                 if(RDMA_CM_ResolveRoute(connectionData[dest].socket) == -1)
                                         return -1;
@@ -632,6 +685,8 @@ static int IBV_Init_RDMA_CM()
                                 connectionDataAux = (IBV_RDMA_CM_Conn_Data*)event->id->context;
                                 dest = connectionDataAux->rank;
 				rejected_error++;
+				connectionData[dest].last_error = RDMA_CM_GetEventString(event->event);
+				connectionData[dest].last_status = event->status;
 
                                 #ifdef DEBUG4
                                 fprintf(stderr,"Rank %u->IBV_Init_RDMA_CM(): Rejected connection from process %u in port %d (status %u)\n",rank, dest, ports[dest], event->status);

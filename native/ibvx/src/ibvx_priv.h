@@ -88,9 +88,10 @@
 #define IBVX_MEMORY_BUDGET_DEFAULT	256	/* MiB of registered memory of a process for the send pool and the reception pools */
 #define IBVX_MEMORY_BUDGET_MIN		1
 #define IBVX_MEMORY_BUDGET_MAX		1048576
-#define IBVX_CONNECT_TIMEOUT_DEFAULT	300	/* Seconds that a process waits for another one to accept its TCP connection when IBV_Init exchanges the connection data */
+#define IBVX_CONNECT_TIMEOUT_DEFAULT	300	/* Seconds that a process waits in IBV_Init for another one to accept its TCP connection or, with RDMA_CM, for the connections with all the others */
 #define IBVX_CONNECT_TIMEOUT_MIN	1
 #define IBVX_CONNECT_TIMEOUT_MAX	86400
+#define MAX_NOT_CONNECTED_PRINTED	8	/* With RDMA_CM, how many of the processes that did not connect are listed */
 #define IBVX_RNDV_THRESHOLD_DEFAULT	32768	/* Default Rendezvous threshold value (in bytes) */
 /*
  * Lowest possible Rendezvous threshold value (in bytes): the buffers of the pools are RNDV_THRESHOLD + HEADER_SIZE bytes, and the messages of the rendezvous
@@ -179,6 +180,9 @@ typedef struct
 {
   	struct rdma_cm_id *socket;	/* RDMA socket */
 	uint16_t rank;			/* Process rank */
+	int connected;			/* The connection is established */
+	const char *last_error;		/* The last event that made this process try again, or NULL */
+	int last_status;		/* Status of that event */
 } IBV_RDMA_CM_Conn_Data;
 
 typedef struct

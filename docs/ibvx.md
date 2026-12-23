@@ -39,7 +39,7 @@ With `IBVX_PRINT_RDMA_DEVICE_INFO=1` every process prints the device, the inline
 - **`TCP`** (the default) uses the ordinary network: the first process listens on one port, all the others connect to it, and it gives each one the data of the rest. `TCP_V3` is an old name of this method. The older methods `TCP_V1` and `TCP_V2` were removed, and their names now mean `TCP`, with a warning.
 - **`RDMA_CM`** uses the connection manager of the RDMA network. The names in the machines file have to resolve to the IP addresses of the RDMA interfaces (IPoIB on InfiniBand). iWARP devices need it.
 
-A process that finds nobody listening on the port of the first one tries again, for `IBVX_CONNECT_TIMEOUT` seconds at most (300 by default). If a process ends in the middle of the exchange, `MPI.Init` fails.
+A process that finds nobody listening on the port of the first one tries again, for `IBVX_CONNECT_TIMEOUT` seconds at most (300 by default). If a process ends in the middle of the exchange, `MPI.Init` fails. With `RDMA_CM`, `IBVX_CONNECT_TIMEOUT` is the time that a process has to connect with all the others: then `MPI.Init` fails and says which ones are missing.
 
 ## Messages that nobody has asked for
 

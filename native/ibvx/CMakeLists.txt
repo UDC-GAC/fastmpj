@@ -70,6 +70,12 @@ target_link_libraries(ibvx_listen_test PRIVATE ibvx)
 add_test(NAME ibvx_listen_test COMMAND ibvx_listen_test)
 set_tests_properties(ibvx_listen_test PROPERTIES TIMEOUT 30 ENVIRONMENT "IBVX_HOME=${CMAKE_CURRENT_SOURCE_DIR}")
 
+add_executable(ibvx_rdma_cm_timeout_test test/ibvx_rdma_cm_timeout_test.c)
+target_include_directories(ibvx_rdma_cm_timeout_test PRIVATE src ${RDMACM_INCLUDE_DIR})
+target_link_libraries(ibvx_rdma_cm_timeout_test PRIVATE ibvx)
+add_test(NAME ibvx_rdma_cm_timeout_test COMMAND ibvx_rdma_cm_timeout_test)
+set_tests_properties(ibvx_rdma_cm_timeout_test PROPERTIES TIMEOUT 30 ENVIRONMENT "IBVX_HOME=${CMAKE_CURRENT_SOURCE_DIR}")
+
 # Tests with two processes that need an RDMA device (soft-RoCE is enough); they are skipped (code 77) if there is none
 add_executable(ibvx_sync_test test/ibvx_sync_test.c)
 target_link_libraries(ibvx_sync_test PRIVATE ibvx)

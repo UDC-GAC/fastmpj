@@ -5,10 +5,19 @@ extern uint16_t rank;
 struct rdma_event_channel* RDMA_CM_CreateChannel()
 {
 	struct rdma_event_channel *rdma_channel = NULL;
+	int flags;
 
 	if((rdma_channel = rdma_create_event_channel()) == NULL)
 	{
 		perror("RDMA_CM_CreateChannel(): rdma_create_event_channel");
+		return NULL;
+	}
+
+	/* rdma_get_cm_event may discard an event and look for the next one, so it could block even if poll says that there is something to read */
+	if((flags = fcntl(rdma_channel->fd, F_GETFL)) == -1 || fcntl(rdma_channel->fd, F_SETFL, flags | O_NONBLOCK) == -1)
+	{
+		perror("RDMA_CM_CreateChannel(): fcntl");
+		rdma_destroy_event_channel(rdma_channel);
 		return NULL;
 	}
 
@@ -72,10 +81,25 @@ int RDMA_CM_DestroySocket(struct rdma_cm_id *socket)
 	return 0;
 }
 
-int RDMA_CM_GetEvent(struct rdma_event_channel* rdma_channel, struct rdma_cm_event **event)
+int RDMA_CM_GetEvent(struct rdma_event_channel* rdma_channel, struct rdma_cm_event **event, int timeout_ms)
 {
+	struct pollfd p = { .fd = rdma_channel->fd, .events = POLLIN };
+	int ready = poll(&p, 1, timeout_ms);
+
+	if(ready == 0 || (ready == -1 && errno == EINTR))
+		return 1;
+
+	if(ready == -1)
+	{
+		perror("RDMA_CM_GetEvent(): poll");
+		return -1;
+	}
+
 	if(rdma_get_cm_event(rdma_channel, event) != 0)
 	{
+		if(errno == EAGAIN || errno == EINTR)
+			return 1;
+
  		perror("RDMA_CM_GetEvent(): rdma_get_cm_event");
                 return -1;
 	}
