@@ -8,6 +8,8 @@ import java.util.List;
 
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.ValueSource;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertTrue;
@@ -137,6 +139,35 @@ class LaunchCommandsTest
 
         assertEquals(0, process.waitFor());
         assertEquals(List.of(dir.toString(), dir.toString(), "-Djava.library.path=" + dir + "/lib", "-Xms64M", "-Xmx512M", "-cp", dir + "/a.jar:" + dir + "/b.jar", "Main", "daemon", "-p", "11030"),
+                List.of(output.split("\n")));
+    }
+
+    @Test
+    void theCommandForALoginShellIsRunByShWhateverThatShellIs()
+    {
+        assertEquals("exec /bin/sh -c 'a b;c'", LaunchCommands.forLoginShell("a b;c"));
+        // Quotes, backslashes and "!" mean something inside single quotes to csh or fish, so they go outside them
+        assertEquals("exec /bin/sh -c 'a'\\''b'\\\\'c'\\!''", LaunchCommands.forLoginShell("a'b\\c!"));
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {"sh", "bash", "zsh", "csh", "tcsh", "fish"})
+    void theCommandReachesShUnchangedThroughTheLoginShell(String loginShell) throws Exception
+    {
+        assumeTrue(new File("/bin/" + loginShell).canExecute() || new File("/usr/bin/" + loginShell).canExecute(), loginShell + " is not installed");
+
+        Path dir = Files.createDirectories(tmp.resolve("a b ' ! $x \\ ;&\"dir"));
+        Path java = dir.resolve("java");
+
+        Files.writeString(java, "#!/bin/sh\nprintf '%s\\n' \"$FMPJ_HOME\" \"$@\"\n");
+        assertTrue(java.toFile().setExecutable(true));
+
+        String command = LaunchCommands.unixDaemonCommand(dir.toString(), null, null, java.toString(), dir + "/lib", "-Xmx1G", "c.jar", "Main", 1);
+        Process process = new ProcessBuilder(loginShell, "-c", LaunchCommands.forLoginShell(command)).start();
+        String output = new String(process.getInputStream().readAllBytes(), StandardCharsets.UTF_8);
+
+        assertEquals(0, process.waitFor());
+        assertEquals(List.of(dir.toString(), "-Djava.library.path=" + dir + "/lib", "-Xmx1G", "-cp", "c.jar", "Main", "-p", "1"),
                 List.of(output.split("\n")));
     }
 

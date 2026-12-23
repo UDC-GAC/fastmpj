@@ -20,6 +20,11 @@ Releases up to 1.0_7 used the `major.minor_patch` scheme. Their entries below ke
 | `1.0_6` | `1.0.6` |
 | `1.0_7` | `1.0.7` |
 
+## [Unreleased]
+
+### Fixed
+- **runtime:** the `ssh` bootstrap method (and `grid_engine`) failed when the login shell of the user in the nodes was `csh`, `tcsh` or `fish`: with `csh` and `tcsh` the daemon was not started, and with `fish` it did not receive its secret. The command is now run by `/bin/sh`.
+
 ## [2.0.1] - 2026-12-23
 
 ### Changed
