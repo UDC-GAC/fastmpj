@@ -9,7 +9,7 @@ int16_t max_inline_data = -1;
 char hostname[256];
 ibvx_rdma_device rdma_device = IBVX_RDMA_UNKNOWN_DEVICE;
 
-static void checkEnvironment();
+static void checkEnvironment(struct ibv_device_attr atributos);
 static const char *ConvertGUID_str(uint64_t node_guid, char *str);
 static const char *ConvertMTU_str(enum ibv_mtu mtu);
 static const char *ConvertWidth_str(uint8_t width);
