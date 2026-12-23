@@ -94,13 +94,23 @@ hand.
 
 ### Environment of the daemons
 
-The daemons, and the ranks that they start, do not get the environment of the shell that runs `fmpjrun` with
-every method:
+`fmpjrun` starts no daemons with `-dev smdev`, or without a host file when no job scheduler gives it the nodes:
+the ranks then get the environment of your shell. Otherwise it depends on the bootstrap method whether the daemons,
+and the ranks that they start, get it:
 
 - `slurm`: the daemons are started with `srun`, so they get the environment of the job. The modules that you
   load in the job script are there.
 - `ssh`: only `FMPJ_HOME`, `JAVA_HOME` and `DISPLAY` are set in the command that runs on each node. A variable
   such as `LD_LIBRARY_PATH` in your shell does not reach the daemons.
+
+To set a variable in the ranks, whatever the method, use `-env NAME=value`, once for each variable:
+
+```sh
+fmpjrun -np 8 -hostfile hosts -env OMP_NUM_THREADS=4 -class example.Main
+```
+
+The value is sent to the daemons over the network without encryption (see [security.md](security.md)). `-env`
+sets the variables of the ranks, not those of the daemons, so it does not help a daemon to load a library.
 
 This matters for what the daemons have to load. The most common case is CPU binding: `libjhwloc.so` needs
 `libhwloc.so.15`, and if a daemon cannot find it a job with `-cpu-bind core` does not start
