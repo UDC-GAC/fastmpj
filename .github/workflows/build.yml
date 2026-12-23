@@ -51,8 +51,9 @@ jobs:
             **/pom.xml
             .github/workflows/build.yml
 
-      - name: Install hwloc
-        run: sudo apt-get update && sudo apt-get install -y --no-install-recommends libhwloc-dev
+      # tcsh (which is also csh) and fish are login shells that the tests of the ssh bootstrap method run when they are installed
+      - name: Install hwloc and shells
+        run: sudo apt-get update && sudo apt-get install -y --no-install-recommends libhwloc-dev tcsh fish
 
       # jhwloc is not in Maven Central and the modules compile against it (docs/native-build.md). The version is
       # read from the pom, and the restored Maven cache already holds it after the first run.

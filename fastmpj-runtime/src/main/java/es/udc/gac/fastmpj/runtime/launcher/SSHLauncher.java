@@ -110,7 +110,7 @@ final class SSHLauncher extends Launcher
      */
     private String getUnixRemoteCommand(int port)
     {
-        return "exec 3<&0;"+unixDaemonCommand(port)+" --secret-stdin --claim-within "+config.daemonClaimTimeout()+" <&3 3<&- &";
+        return LaunchCommands.forLoginShell("exec 3<&0;"+unixDaemonCommand(port)+" --secret-stdin --claim-within "+config.daemonClaimTimeout()+" <&3 3<&- &");
     }
 
     /** The secret of the daemon, for the daemons that are started on Unix machines (Windows ones read it from their file). */
