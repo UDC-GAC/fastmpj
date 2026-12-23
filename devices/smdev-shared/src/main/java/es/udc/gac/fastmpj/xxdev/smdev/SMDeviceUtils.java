@@ -311,20 +311,23 @@ public class SMDeviceUtils {
                 req.setSerialized(true);
             }
         }
-        if((eager&& (protocol!=SSEND)) || found) req.setCompleted(true);
+        /*
+         * req is the request of the receive that was posted and belongs to the receiver, who gets its errors (a truncation): the
+         * sender gets a request of its own, which is complete because the message has been copied into the receive. It is built before
+         * the receive is completed: the receiver goes on from that moment, and a sender that is still busy then posts its next receive
+         * late, so that the answer arrives before it and has to be copied twice.
+         */
+        SMRequest sent = null;
 
         if(found){
-            /*
-             * req is the request of the receive that was posted and belongs to the receiver, who gets its errors (a truncation): the
-             * sender gets a request of its own, which is complete because the message has been copied into the receive.
-             */
-            SMRequest sent = new SMSendRequest(req.getTag(), context, myrank, dest, count, offset, null, req.getStatusCount());
+            sent = new SMSendRequest(req.getTag(), context, myrank, dest, count, offset, null, req.getStatusCount());
             sent.setNumObjects(req.getNumObjects());
             sent.setCompleted(true);
-            return sent;
         }
 
-        return req;
+        if((eager&& (protocol!=SSEND)) || found) req.setCompleted(true);
+
+        return found ? sent : req;
     }
 
     public static SMRequest irecv(Object buf, int offset, int count, ProcessID srcPID,
