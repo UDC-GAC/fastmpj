@@ -17,6 +17,7 @@ import java.util.LinkedList;
 import java.util.List;
 import java.util.Map;
 import java.util.concurrent.Semaphore;
+import java.util.concurrent.locks.LockSupport;
 
 import es.udc.gac.fastmpj.xxdev.ConfigFile;
 import es.udc.gac.fastmpj.xxdev.Device;
@@ -31,12 +32,14 @@ public class NIODevice extends Device
 {
     private static final System.Logger LOG = System.getLogger(NIODevice.class.getName());
     private static final boolean TRACE = LOG.isLoggable(Level.TRACE);
+    private static final long MIN_CONNECT_PAUSE_NANOS = 1_000_000L;
+    private static final long MAX_CONNECT_PAUSE_NANOS = 50_000_000L;
 
-    private static ProcessID[] pids;
+    static ProcessID[] pids;
     private static int port;
-    private static String[] processNames;
-    private static ServerSocketChannel writableServerChannel;
-    private static ServerSocketChannel readableServerChannel;
+    static String[] processNames;
+    static ServerSocketChannel writableServerChannel;
+    static ServerSocketChannel readableServerChannel;
 
     static final Map<String,String> properties = ConfigFile.load(NIODevice.class, "niodev.properties");
     static int myRank;
@@ -132,34 +135,7 @@ public class NIODevice extends Device
 
         rendezvousSenders = new NIORendezvousSenders();
 
-        /* Open the selector */
-        try
-        {
-            selector = Selector.open();
-        }
-        catch (IOException ioe)
-        {
-            throw new XxDevException(ioe);
-        }
-
-        if(nprocs>1)
-            listenForPeers(iaddress, pList);
-
-        connectToLowerRanks(iaddress, pList);
-
-        selectorThread = new NIOSelectorThread();
-        /*
-           BUG: September, 2013
-
-           The JVM exits when the only threads running are all daemon threads. Thus, if the main threads
-            dies because of an exeception, the JVM now will exit
-        */
-        selectorThread.setDaemon(true);
-        selectorThread.start();
-
-        /* All peers are connected? */
-        awaitPeers(writableChannels);
-        awaitPeers(readableChannels);
+        connectPeers(iaddress, pList);
 
         for(int i=0;i<NIODevice.nprocs;i++)
         {
@@ -176,6 +152,40 @@ public class NIODevice extends Device
         LOG.log(Level.DEBUG, () -> "Initialized niodev: rank=" + myRank + ", peers=" + (nprocs - 1));
 
         return pids;
+    }
+
+    /* Opens the channels with all the other processes and starts the thread that reads them */
+    void connectPeers(InetAddress iaddress, int[] pList) throws XxDevException
+    {
+        /* Open the selector */
+        try
+        {
+            selector = Selector.open();
+        }
+        catch (IOException ioe)
+        {
+            throw new XxDevException(ioe);
+        }
+
+        if(nprocs>1)
+            listenForPeers(iaddress, pList);
+
+        selectorThread = new NIOSelectorThread();
+        /*
+           BUG: September, 2013
+
+           The JVM exits when the only threads running are all daemon threads. Thus, if the main threads
+            dies because of an exeception, the JVM now will exit
+        */
+        selectorThread.setDaemon(true);
+        selectorThread.start();
+
+        /* The selector thread already accepts the greater ranks: they do not have to wait until this process has connected to all the lower ones */
+        connectToLowerRanks(iaddress, pList);
+
+        /* All peers are connected? */
+        awaitPeers(writableChannels);
+        awaitPeers(readableChannels);
     }
 
     private InetAddress localAddress() throws XxDevException
@@ -202,21 +212,24 @@ public class NIODevice extends Device
         }
     }
 
-    /* Open two ServerSockets in ports: myPort and myPort+1, which the peers of a greater rank connect to */
-    private void listenForPeers(InetAddress iaddress, int[] pList) throws XxDevException
+    /*
+     * Open two ServerSockets in ports: myPort and myPort+1, which the peers of a greater rank connect to. All of them may do it at the same time, so the
+     * queue has room for all: the system does not answer a connection that does not fit, and the peer only tries again after one second, then two, four...
+     */
+    void listenForPeers(InetAddress iaddress, int[] pList) throws XxDevException
     {
         try
         {
             writableServerChannel = ServerSocketChannel.open();
             writableServerChannel.configureBlocking(false);
             writableServerChannel.socket().setReuseAddress(true);
-            writableServerChannel.socket().bind(new InetSocketAddress(iaddress,pList[myRank]));
+            writableServerChannel.socket().bind(new InetSocketAddress(iaddress,pList[myRank]), nprocs);
             writableServerChannel.register(selector, SelectionKey.OP_ACCEPT);
 
             readableServerChannel = ServerSocketChannel.open();
             readableServerChannel.configureBlocking(false);
             readableServerChannel.socket().setReuseAddress(true);
-            readableServerChannel.socket().bind(new InetSocketAddress(iaddress,(pList[myRank]+1)));
+            readableServerChannel.socket().bind(new InetSocketAddress(iaddress,(pList[myRank]+1)), nprocs);
             readableServerChannel.register(selector, SelectionKey.OP_ACCEPT);
 
             LOG.log(Level.DEBUG, () -> "Listening for peers: rank=" + myRank + ", writableAddress=" + writableServerChannel.socket().getLocalSocketAddress()
@@ -257,9 +270,14 @@ public class NIODevice extends Device
         }
     }
 
-    /* The peer may not be listening yet, so a failed attempt is repeated until it works (the peers start at different times) */
+    /*
+     * The peer may not be listening yet, so a failed attempt is repeated until it works (the peers start at different times). The pause between attempts is
+     * an eighth of the time that has passed since the first one, from 1 to 50 ms: a short wait is not made much longer, and a long one does not keep a core busy.
+     */
     private SocketChannel connectToPeer(boolean readable, int peerIndex, InetAddress iaddress, int[] pList, ByteBuffer rankMessage) throws XxDevException
     {
+        final long start = System.nanoTime();
+
         while(true)
         {
             try
@@ -268,7 +286,7 @@ public class NIODevice extends Device
             }
             catch (IOException ioe)
             {
-                continue;
+                LockSupport.parkNanos(Math.min(Math.max((System.nanoTime() - start) / 8, MIN_CONNECT_PAUSE_NANOS), MAX_CONNECT_PAUSE_NANOS));
             }
             catch (Exception e)
             {
@@ -302,6 +320,8 @@ public class NIODevice extends Device
         {
             channel.configureBlocking(false);
             channel.register(selector,SelectionKey.OP_READ);
+            /* The selector thread may be blocked in a select() that began without this channel */
+            selector.wakeup();
         }
 
         channel.socket().setTcpNoDelay(true);
@@ -315,7 +335,7 @@ public class NIODevice extends Device
     {
         synchronized (channels)
         {
-            if (NIOSelectorThread.getConnectedSocketChannels(channels) != nprocs)
+            while (NIOSelectorThread.getConnectedSocketChannels(channels) != nprocs)
             {
                 try
                 {
