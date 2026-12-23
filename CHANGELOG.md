@@ -25,6 +25,10 @@ Releases up to 1.0_7 used the `major.minor_patch` scheme. Their entries below ke
 ### Added
 - **runtime:** `-env NAME`, without a value, gives the ranks the value that the variable has in the shell that runs `fmpjrun` or `fmpjexec`; it is an error if the shell does not have it.
 
+### Changed
+- **runtime:** `fmpjrun` only starts the daemons of the nodes where the job runs processes. It started one in every node of the host file or of the allocation of the scheduler, up to the number of processes, so a node that the job did not use could delay it or make it fail.
+- **runtime:** `fmpjrun` and `fmpjdboot` notice sooner that a daemon is running. The time between questions grew too fast, which with `ssh` could add about 0.2 s to each launch.
+
 ### Fixed
 - **smdev:** a `send` released the receiver before it had finished its own work, so in exchanges such as a ping-pong the answer often arrived before the receive for it was posted and was copied twice. Messages of 32 KiB were about 25% slower than in 1.0_7 for this.
 - **runtime:** the `ssh` bootstrap method (and `grid_engine`) failed when the login shell of the user in the nodes was `csh`, `tcsh` or `fish`: with `csh` and `tcsh` the daemon was not started, and with `fish` it did not receive its secret. The command is now run by `/bin/sh`.

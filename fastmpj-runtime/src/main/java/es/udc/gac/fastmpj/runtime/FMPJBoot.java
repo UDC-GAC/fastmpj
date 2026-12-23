@@ -218,7 +218,6 @@ final class FMPJBoot
 
         output.flush(messages);
 
-        long pause = FIRST_PAUSE_MILLIS;
         List<Integer> pending = pending(waiting);
 
         /* Wait for the daemons that were launched, asking all of them in each round */
@@ -281,15 +280,13 @@ final class FMPJBoot
             {
                 try
                 {
-                    Thread.sleep(pause);
+                    Thread.sleep(pauseMillis((System.nanoTime() - spawned) / 1_000_000));
                 }
                 catch(InterruptedException e)
                 {
                     Thread.currentThread().interrupt();
                     throw new FMPJRuntimeException(e);
                 }
-
-                pause = Math.min(pause * 2, LAST_PAUSE_MILLIS);
             }
         }
 
@@ -302,6 +299,12 @@ final class FMPJBoot
                 startedHosts.add(nodes.get(i));
 
         return new Result(running[0], startedHosts, output.text());
+    }
+
+    /** The pause after a round: a fifth of the time since the daemons were ordered, so that one that is up is noticed soon and a long wait does not ask in a loop. */
+    static long pauseMillis(long elapsedMillis)
+    {
+        return Math.min(Math.max(elapsedMillis / 5, FIRST_PAUSE_MILLIS), LAST_PAUSE_MILLIS);
     }
 
     private static List<Integer> pending(boolean[] waiting)

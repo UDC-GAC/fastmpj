@@ -233,6 +233,32 @@ class FMPJBootDaemonsTest
     }
 
     @Test
+    void aDaemonThatIsUpIsNoticedSoonAfter() throws IOException
+    {
+        // With pauses that double (10, 20, 40, 80, 160, 250 ms) a daemon that is up after 330 ms was not asked until 560 ms
+        List<Long> taken = new ArrayList<>();
+
+        for(int i = 0; i < 3; i++)
+        {
+            String machine = address(20 + i);
+            FakeLauncher launcher = launcher(delays(330, machine));
+            taken.add(millis(() -> assertEquals(1, launch(launcher, List.of(machine), true).running())));
+        }
+
+        assertTrue(taken.stream().sorted().skip(1).findFirst().get() < 330 + 130, "took " + taken + " ms");
+    }
+
+    @Test
+    void thePauseBetweenRoundsIsAPartOfTheTimeThatHasPassed()
+    {
+        assertEquals(10, FMPJBoot.pauseMillis(0));
+        assertEquals(10, FMPJBoot.pauseMillis(50));
+        assertEquals(80, FMPJBoot.pauseMillis(400));
+        assertEquals(250, FMPJBoot.pauseMillis(2000));
+        assertEquals(250, FMPJBoot.pauseMillis(60_000));
+    }
+
+    @Test
     void aDaemonThatNeverAnswersIsReportedAfterThreeWindowsWithTheHintOfTheLauncher() throws IOException
     {
         List<String> machines = List.of(address(12), address(13));
