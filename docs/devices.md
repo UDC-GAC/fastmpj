@@ -53,6 +53,11 @@ Settings are in `conf/niodev.properties`; the file is optional and the defaults 
 | `PROGRESS_DRIVER` | true | the thread that waits for a request reads the network itself; `false` leaves all the reading to the selector thread |
 | `SPIN_TIME_US` | 0 | microseconds that the thread that waits for a request keeps polling before it blocks; 0 never polls |
 
+**Network.** On a node with several networks, the names of the nodes choose the one that is used: each process
+listens on the address of the name of its node, and connects to the others by the names of theirs. The names are
+those of the host file or, under a job scheduler, those that the scheduler gives. The local address and port of a
+connection are left to the operating system.
+
 **Socket buffers.** With 0 the operating system sizes the buffers as the traffic needs. A value of 8192 or more
 fixes the buffer for the life of the socket: the operating system stops growing it, and limits it to
 `net.core.wmem_max` and `net.core.rmem_max` on Linux (which also doubles the value for its own bookkeeping, so with
