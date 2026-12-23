@@ -112,8 +112,13 @@ nodes it is the daemon (`fmpjd`) of each node, which has the environment of the 
 it (see [Environment of the daemons](launchers.md#environment-of-the-daemons)). If the daemon cannot load
 jhwloc, the job fails with `-cpu-bind core was requested but the hwloc topology could not be obtained (are
 jhwloc and libhwloc available on <node> ...`. A rank that cannot bind itself also fails, in `MPI.Init`. To check that the binding is done, add `-display-binding`: every rank prints
-`Rank N bound to ...`. The directory of `libjhwloc.so` is also searched for `libhwloc.so.15` (the RPATH of
-`libjhwloc.so` is `$ORIGIN`), so a copy or a link of it in `$FMPJ_HOME/lib` works with every bootstrap method.
+`Rank N bound to ...`.
+
+The RUNPATH of `libjhwloc.so` is `$ORIGIN` followed, when the hwloc that it is built against is not in the system
+directories (e.g. `HWLOC_HOME` or a module), by the directory of that `libhwloc.so`. So the daemons find it
+without any variable if the directory has the same path on every node. Otherwise, a copy or a link of
+`libhwloc.so.15` in `$FMPJ_HOME/lib` works with every bootstrap method. `LD_LIBRARY_PATH`, where a process has
+it, takes precedence over the RUNPATH.
 
 **IBVX.** `ibv` also builds and installs IBVX (`libibvx.so`, its test programs in `bin` and
 `etc/ibvx.conf`). IBVX reads `$IBVX_HOME/etc/ibvx.conf`, and FastMPJ sets `IBVX_HOME` to `FMPJ_HOME` when

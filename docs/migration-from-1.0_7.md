@@ -41,7 +41,8 @@ more detail. (The version 1.0_7 is `1.0.7` in the [Semantic Versioning](https://
 - **`FMPJ_HOME` is no longer required.** The scripts find the installation from their own location, also
   through symbolic links. Set it if you want another installation than the one of the script.
 - **jhwloc** (CPU binding) is optional now, version 1.1.1, and needs hwloc 2.0 or later. Without `-cpu-bind`
-  and `-display-binding` it is not used; with them and without jhwloc you get a warning and no binding.
+  and `-display-binding` it is not used. Without jhwloc, a job with `-cpu-bind core` does not start, and
+  `-display-binding` alone only prints a warning.
 - **The build is Maven** (it was Ant): `mvn -B clean verify`, see the [README](../README.md).
 - `fmpjrun` and `fmpjexec` no longer add `mpj-test.jar` to the class path. `mpj-examples.jar` is still always
   there, and its classes are in `es.udc.gac.fastmpj.examples` (`-class examples.HelloWorld` of old guides
