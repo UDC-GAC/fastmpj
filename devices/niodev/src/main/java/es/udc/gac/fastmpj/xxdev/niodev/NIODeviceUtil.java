@@ -30,6 +30,12 @@ class NIODeviceUtil
     static final String SEND_BUFFER_SIZE_PARAMETER = "SO_SNDBUF";
     static final String RECV_BUFFER_SIZE_PARAMETER = "SO_RCVBUF";
     static final String SPIN_TIME_PARAMETER = "SPIN_TIME_US";
+    static final String CONNECT_TIMEOUT_PARAMETER = "CONNECT_TIMEOUT";
+    private static final int DEFAULT_CONNECT_TIMEOUT_SECONDS = 300;
+    private static final int MAX_CONNECT_TIMEOUT_SECONDS = 86_400;
+
+    /* How long MPI.Init waits for the connections with all the other processes */
+    static int CONNECT_TIMEOUT_SECONDS = DEFAULT_CONNECT_TIMEOUT_SECONDS;
     static final String PROGRESS_DRIVER_PARAMETER = "PROGRESS_DRIVER";
     /* Nanoseconds that the thread that waits in NIORequest.iwait() polls before it blocks; 0 = never poll. It is read once, in readConfigurationFile() */
     static volatile long SPIN_NANOS = 0;
@@ -949,6 +955,28 @@ class NIODeviceUtil
      * The size in bytes that the value of SO_SNDBUF or SO_RCVBUF asks for. Absent, blank or 0 mean "leave it to the operating system", and so does a
      * value that is not a number or is under {@value #MIN_SOCKET_BUFFER_SIZE} (it is reported).
      */
+    /** The value of CONNECT_TIMEOUT: a number of seconds from 1 to 86400, or the default if it is not valid. */
+    static int parseConnectTimeout(String value)
+    {
+        if(value == null || value.isBlank())
+            return DEFAULT_CONNECT_TIMEOUT_SECONDS;
+
+        try
+        {
+            int seconds = Integer.parseInt(value.trim());
+
+            if(seconds >= 1 && seconds <= MAX_CONNECT_TIMEOUT_SECONDS)
+                return seconds;
+        }
+        catch(NumberFormatException e)
+        {
+            // the warning below
+        }
+
+        LOG.log(Level.WARNING, () -> "Invalid " + CONNECT_TIMEOUT_PARAMETER + " ignored: rank=" + NIODevice.myRank + ", value=" + value + ", used=" + DEFAULT_CONNECT_TIMEOUT_SECONDS);
+        return DEFAULT_CONNECT_TIMEOUT_SECONDS;
+    }
+
     static int parseBufferSize(String parameter, String value)
     {
         if(value == null || value.isBlank())
@@ -1000,6 +1028,8 @@ class NIODeviceUtil
 
         NIODeviceUtil.SEND_BUFFER_SIZE = parseBufferSize(NIODeviceUtil.SEND_BUFFER_SIZE_PARAMETER, NIODevice.properties.get(NIODeviceUtil.SEND_BUFFER_SIZE_PARAMETER));
         NIODeviceUtil.RECV_BUFFER_SIZE = parseBufferSize(NIODeviceUtil.RECV_BUFFER_SIZE_PARAMETER, NIODevice.properties.get(NIODeviceUtil.RECV_BUFFER_SIZE_PARAMETER));
+
+        NIODeviceUtil.CONNECT_TIMEOUT_SECONDS = parseConnectTimeout(NIODevice.properties.get(NIODeviceUtil.CONNECT_TIMEOUT_PARAMETER));
 
         value = NIODevice.properties.get(NIODeviceUtil.PROGRESS_DRIVER_PARAMETER);
         if(value!=null && !value.isBlank())

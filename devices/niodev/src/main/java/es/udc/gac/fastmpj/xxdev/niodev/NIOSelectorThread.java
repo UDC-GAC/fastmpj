@@ -183,21 +183,22 @@ class NIOSelectorThread extends Thread
         ByteBuffer buffer = ByteBuffer.allocate(Integer.SIZE/8);
         buffer.clear();
 
-        synchronized (socketsChannels)
+        try
         {
-            try
+            if(serverSocketChannel.isOpen())
+                peerChannel = serverSocketChannel.accept();
+            else
+                throw new XxDevException("Rank "+NIODevice.myRank+"->ServerSocketChannel is closed, it's no possible to accept new connections");
+
+            /* Without the lock of the channels: a peer that says nothing must not stop the thread that waits for all of them from giving up */
+            peerChannel.configureBlocking(true);
+            int bytes = peerChannel.read(buffer);
+
+            if (bytes != Integer.SIZE/8)
+                throw new XxDevException("Rank "+NIODevice.myRank+"->There was a problem receiving peer rank in processingAcceptEvent ("+bytes+" bytes received!) from "+peerChannel.socket().getRemoteSocketAddress());
+
+            synchronized (socketsChannels)
             {
-                if(serverSocketChannel.isOpen())
-                    peerChannel = serverSocketChannel.accept();
-                else
-                    throw new XxDevException("Rank "+NIODevice.myRank+"->ServerSocketChannel is closed, it's no possible to accept new connections");
-
-                peerChannel.configureBlocking(true);
-                int bytes = peerChannel.read(buffer);
-
-                if (bytes != Integer.SIZE/8)
-                    throw new XxDevException("Rank "+NIODevice.myRank+"->There was a problem receiving peer rank in processingAcceptEvent ("+bytes+" bytes received!) from "+peerChannel.socket().getRemoteSocketAddress());
-
                 buffer.flip();
                 int peerRank = buffer.getInt();
                 socketsChannels[peerRank] = peerChannel;
@@ -242,10 +243,10 @@ class NIOSelectorThread extends Thread
                     socketsChannels.notify();
                 }
             }
-            catch(IOException ioe)
-            {
-                throw new XxDevException(ioe);
-            }
+        }
+        catch(IOException ioe)
+        {
+            throw new XxDevException(ioe);
         }
     }
 
