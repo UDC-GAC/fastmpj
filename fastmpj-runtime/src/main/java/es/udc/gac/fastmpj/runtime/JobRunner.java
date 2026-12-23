@@ -57,7 +57,7 @@ final class JobRunner
                 .option(CommonOptions.port(communication))
                 .option(OptionSpec.string("cp", "path", environment, "Class path of the application; it can be repeated").alias("classpath").repeatable())
                 .option(OptionSpec.string("wdir", "dir", environment, "Working directory of the processes").abbreviation("wd"))
-                .option(OptionSpec.keyValue("env", "name=value", environment, "Set an environment variable in the processes; it can be repeated").repeatable())
+                .option(OptionSpec.keyValue("env", "name[=value]", environment, "Set an environment variable in the processes, without a value with the one of this shell; it can be repeated").repeatable())
                 .option(OptionSpec.flag("tag-output", environment, "Prefix each line of output with the rank of its process (not for smdev)").abbreviation("to"))
                 .option(OptionSpec.string("class", "class", application, "Main class of the application"))
                 .option(OptionSpec.string("jar", "jar", application, "Executable jar of the application"))

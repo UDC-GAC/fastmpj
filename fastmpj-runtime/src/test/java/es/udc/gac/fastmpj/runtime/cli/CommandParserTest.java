@@ -130,11 +130,12 @@ class CommandParserTest
     }
 
     @Test
-    void aKeyValueNeedsAnEqualsSignAfterTheName()
+    void aKeyValueNeedsANameAndMayLeaveOutTheValue()
     {
         assertEquals("A=b=c", tool("-env", "A=b=c").value("env"));
         assertEquals("B=", tool("-env", "B=").value("env"));
-        assertTrue(error(TOOL, "-env", "NOVALUE").contains("'NOVALUE'"));
+        assertEquals("NOVALUE", tool("-env", "NOVALUE").value("env"));
+        assertTrue(error(TOOL, "-env", "").contains("''"));
         assertTrue(error(TOOL, "-env", "=x").contains("'=x'"));
     }
 

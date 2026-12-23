@@ -22,6 +22,9 @@ Releases up to 1.0_7 used the `major.minor_patch` scheme. Their entries below ke
 
 ## [Unreleased]
 
+### Added
+- **runtime:** `-env NAME`, without a value, gives the ranks the value that the variable has in the shell that runs `fmpjrun` or `fmpjexec`; it is an error if the shell does not have it.
+
 ### Fixed
 - **runtime:** the `ssh` bootstrap method (and `grid_engine`) failed when the login shell of the user in the nodes was `csh`, `tcsh` or `fish`: with `csh` and `tcsh` the daemon was not started, and with `fish` it did not receive its secret. The command is now run by `/bin/sh`.
 
