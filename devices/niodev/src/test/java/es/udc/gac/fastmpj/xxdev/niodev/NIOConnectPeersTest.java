@@ -20,6 +20,7 @@ import java.util.ArrayList;
 import java.util.List;
 import java.util.concurrent.Semaphore;
 import java.util.concurrent.ThreadLocalRandom;
+import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicReference;
 
 import es.udc.gac.fastmpj.xxdev.ProcessID;
@@ -308,6 +309,59 @@ class NIOConnectPeersTest
                 read.wait(5_000);
 
             assertEquals(List.of(1), read);
+        }
+    }
+
+    /*
+     * The connections of a process go to different ports, so they can share their local ports. If they did not, a large job would take all those of a node,
+     * and the next one could not start until the system frees them, a minute later. It needs a system with few local ports, so it runs in another process
+     * with a network of its own, if the system lets an ordinary user have one (unshare, on Linux).
+     */
+    @Test
+    void theConnectionsAreNotLimitedByTheNumberOfLocalPorts() throws Exception
+    {
+        assumeTrue(inItsOwnNetwork("true") == 0, "a process cannot have a network of its own here");
+
+        String java = Path.of(System.getProperty("java.home"), "bin", "java").toString();
+        String classPath = System.getProperty("surefire.test.class.path", System.getProperty("java.class.path"));
+        assertEquals(0, inItsOwnNetwork(java, "-cp", classPath, FewLocalPorts.class.getName()), "exit code of the process with 64 local ports");
+    }
+
+    private static int inItsOwnNetwork(String... command) throws Exception
+    {
+        List<String> line = new ArrayList<>(List.of("unshare", "-Urn", "sh", "-c",
+                "ip link set lo up && echo 40000 40063 > /proc/sys/net/ipv4/ip_local_port_range && exec \"$@\"", "sh"));
+        line.addAll(List.of(command));
+
+        try
+        {
+            Process process = new ProcessBuilder(line).redirectErrorStream(true).redirectOutput(ProcessBuilder.Redirect.DISCARD).start();
+
+            if(process.waitFor(20, TimeUnit.SECONDS))
+                return process.exitValue();
+
+            process.destroyForcibly().waitFor();
+            return -1;
+        }
+        catch(IOException noSuchCommand)
+        {
+            return -1;
+        }
+    }
+
+    /** Rank 50 of a job of 51: it opens two connections with each of the others. */
+    static final class FewLocalPorts
+    {
+        public static void main(String[] args) throws Exception
+        {
+            NIOConnectPeersTest test = new NIOConnectPeersTest();
+            test.job(50, 51);
+
+            for(int i = 0; i < 50; i++)
+                test.listenAsRank(i);
+
+            new NIODevice().connectPeers(LOOPBACK, test.ports);
+            System.exit(NIOSelectorThread.getConnectedSocketChannels(NIODevice.writableChannels) == 51 ? 0 : 1);
         }
     }
 
