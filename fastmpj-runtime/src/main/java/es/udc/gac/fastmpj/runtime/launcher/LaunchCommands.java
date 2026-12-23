@@ -106,6 +106,14 @@ final class LaunchCommands
         return command.toString();
     }
 
+    /* The login shell of the user, which is what ssh and qrsh give the command to, need not be a Bourne shell: csh and fish do not
+     * understand it. So it only has to start /bin/sh, with the command as one quoted word that all of them read alike: what is
+     * special inside single quotes for some of them (the quote, the backslash in fish and "!" in csh) goes outside them, escaped. */
+    static String forLoginShell(String shCommand)
+    {
+        return "exec /bin/sh -c '" + shCommand.replaceAll("['\\\\!]", "'\\\\$0'") + "'";
+    }
+
     /* cscript vbscript /Command:application /Class:class+arguments /Hostname:machine OPTIONS */
     static List<String> cscript(String launcher, String vbscript, String options, String machine, String application, String javaClass, String arguments)
     {

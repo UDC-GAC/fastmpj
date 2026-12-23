@@ -360,10 +360,6 @@ public abstract class Launcher
 
     private String getUnixOSEnvironment()
     {
-        /*
-         * The shell of the remote node is assumed to understand "export NAME=value" (sh, bash, zsh...). A login shell such as
-         * csh or fish would need another syntax.
-         */
         String result = "export FMPJ_HOME="+config.fmpjHome();
 
         if(config.javaHome() != null)
