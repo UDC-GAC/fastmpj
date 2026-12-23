@@ -18,7 +18,7 @@ int end_len = MAX_SIZE;
 int samples = 1000;
 int warmup_iters = 10000;
 
-void getOpts();
+void getOpts(int argc,char **argv);
 void usage();
 	
 double getTime()
