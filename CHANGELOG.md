@@ -26,6 +26,7 @@ Releases up to 1.0_7 used the `major.minor_patch` scheme. Their entries below ke
 - **runtime:** `-env NAME`, without a value, gives the ranks the value that the variable has in the shell that runs `fmpjrun` or `fmpjexec`; it is an error if the shell does not have it.
 
 ### Fixed
+- **niodev:** `MPI.Init` took seconds, or never ended, in jobs of more than about 50 processes. All of them connect to the first ones at the same time, the queue of connections only had room for 50, and a process did not accept any until it had connected to all the lower ranks. The queue now has room for all the processes, and they accept connections from the beginning. A process that waits for another one to start does not keep a core busy any more.
 - **smdev:** a `send` released the receiver before it had finished its own work, so in exchanges such as a ping-pong the answer often arrived before the receive for it was posted and was copied twice. Messages of 32 KiB were about 25% slower than in 1.0_7 for this.
 - **runtime:** the `ssh` bootstrap method (and `grid_engine`) failed when the login shell of the user in the nodes was `csh`, `tcsh` or `fish`: with `csh` and `tcsh` the daemon was not started, and with `fish` it did not receive its secret. The command is now run by `/bin/sh`.
 
