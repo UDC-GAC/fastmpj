@@ -20,7 +20,7 @@ Releases up to 1.0_7 used the `major.minor_patch` scheme. Their entries below ke
 | `1.0_6` | `1.0.6` |
 | `1.0_7` | `1.0.7` |
 
-## [Unreleased]
+## [2.0.1] - 2026-12-23
 
 ### Changed
 - **runtime:** `-cpu-bind core` is now an error when the ranks cannot be bound: before, a warning was printed and they ran unbound. The job does not start if the process that starts the ranks cannot load jhwloc or hwloc, and `MPI.Init` fails if a rank cannot bind itself. `-display-binding` alone still only warns.
