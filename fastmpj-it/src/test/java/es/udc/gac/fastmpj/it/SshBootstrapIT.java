@@ -119,6 +119,22 @@ class SshBootstrapIT
         assertTrue(Wait.until(Duration.ofSeconds(10), () -> fastmpj.daemons().isEmpty()), "the daemon that did start is still running");
     }
 
+    /* The node that no process runs on does not exist: it only matters if its daemon is started */
+    @Test
+    void fmpjrunStartsNoDaemonInANodeThatTheJobDoesNotUse() throws IOException
+    {
+        setUp("fastmpj");
+        Path hostfile = fastmpj.writeHostfile("localhost:2", "no-such-host.invalid");
+
+        Result result = fastmpj.run(Duration.ofSeconds(90), "fmpjrun", "-np", "2", "-hostfile", hostfile.toString(), "-dev", "niodev",
+                "-dport", String.valueOf(Ports.freeRange(2)), "-class", "es.udc.gac.fastmpj.examples.HelloWorld");
+
+        assertEquals(0, result.exitCode(), result.toString());
+        assertEquals(2, result.count("Hello World from"), result.toString());
+        assertTrue(result.contains("Running <1> daemons of <1>"), result.toString());
+        assertTrue(result.contains("Stopped <1> daemons of <1>"), result.toString());
+    }
+
     @Test
     void theDaemonsSurviveTheEndOfTheSshSession() throws IOException
     {

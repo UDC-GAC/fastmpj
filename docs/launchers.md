@@ -8,7 +8,7 @@ stopped when the job ends. How they are started is the *bootstrap method*.
 
 | Command | What it does |
 |---|---|
-| `fmpjrun` | Starts the daemons it needs with the bootstrap method, runs the job, and stops them. The usual way. |
+| `fmpjrun` | Starts the daemons of the nodes that the job uses with the bootstrap method, runs the job, and stops them. The usual way. |
 | `fmpjexec` | Runs a job on daemons that are already running, and leaves them running. |
 | `fmpjdboot` | Starts the daemons of the nodes of a host file with the bootstrap method (`-num` limits how many). |
 | `fmpjd` | Starts a daemon on this machine, in the background. |

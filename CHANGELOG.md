@@ -25,6 +25,10 @@ Releases up to 1.0_7 used the `major.minor_patch` scheme. Their entries below ke
 ### Added
 - **runtime:** `-env NAME`, without a value, gives the ranks the value that the variable has in the shell that runs `fmpjrun` or `fmpjexec`; it is an error if the shell does not have it.
 
+### Changed
+- **runtime:** `fmpjrun` only starts the daemons of the nodes where the job runs processes. It started one in every node of the host file or of the allocation of the scheduler, up to the number of processes, so a node that the job did not use could delay it or make it fail.
+- **runtime:** `fmpjrun` and `fmpjdboot` notice sooner that a daemon is running. The time between questions grew too fast, which with `ssh` could add about 0.2 s to each launch.
+
 ### Fixed
 - **niodev:** `MPI.Init` took seconds, or never ended, in jobs of more than about 50 processes. All of them connect to the first ones at the same time, the queue of connections only had room for 50, and a process did not accept any until it had connected to all the lower ranks. The queue now has room for all the processes, and they accept connections from the beginning. A process that waits for another one to start does not keep a core busy any more.
 - **niodev:** `MPI.Init` waited for ever, without a message, for a process that could not be reached (a node that is off the network, or a firewall that drops the packets). It now fails after `CONNECT_TIMEOUT` seconds (300 by default, in `niodev.properties`) and says which process is missing.

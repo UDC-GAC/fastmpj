@@ -177,17 +177,18 @@ final class JobRunner
         FMPJClassPath.requireDevice(FMPJConfig.get().libDir(), request.spec().device());
 
         Machines where = machines(request);
+        Allocation allocation = allocate(request, where);
         int port = request.port() == DaemonServer.NO_PORT ? FMPJConfig.get().daemonPort() : request.port();
         List<String> started = List.of();
 
         if(policy == DaemonPolicy.START_AND_STOP && !where.local())
-            started = startDaemons(where.launcher, where.hosts, where.spec, port);
+            started = startDaemons(where.launcher, daemonHosts(allocation), port);
 
         int exitCode;
 
         try
         {
-            exitCode = runJob(request, where, port, started);
+            exitCode = runJob(request, where, allocation, port, started);
         }
         catch(Throwable t)
         {
@@ -200,14 +201,31 @@ final class JobRunner
         return exitCode;
     }
 
+    /** Which processes each machine runs. It is decided before the daemons are started, because only the machines that run some need one. */
+    private static Allocation allocate(JobRequest request, Machines where)
+    {
+        JobSpec spec = where.spec;
+
+        if(!where.local() && request.npernode() > 0)
+            requireCapacity(where.hosts.size(), slots(where.machines), spec.nprocs(), request.npernode());
+
+        return request.strategy().allocate(spec.nprocs(), spec.starter() == FMPJStarter.MULTICORE ? where.machines.subList(0, 1) : where.machines);
+    }
+
+    /** The machines that need a daemon, in the order of the host file or of the allocation of the scheduler. */
+    static List<String> daemonHosts(Allocation allocation)
+    {
+        return allocation.usedNodes().stream().map(Allocation.Node::name).collect(Collectors.toList());
+    }
+
     /** @return the machines where a daemon had to be started, which are the only ones to stop afterwards */
-    private static List<String> startDaemons(Launcher launcher, List<String> hosts, JobSpec spec, int port)
+    private static List<String> startDaemons(Launcher launcher, List<String> hosts, int port)
     {
         // With the detailed log, the progress of the daemons is also shown on the console
         boolean detailed = LOG.isLoggable(Level.DEBUG);
         FMPJAllExit.DETAILED_OUTPUT = detailed;
 
-        int daemonsToStart = Math.min(hosts.size(), spec.nprocs());
+        int daemonsToStart = hosts.size();
         FMPJBoot.Result boot = FMPJBoot.bootDaemons(launcher, hosts, port, daemonsToStart, detailed);
 
         if(boot.running() != daemonsToStart)
@@ -299,25 +317,12 @@ final class JobRunner
     }
 
     /** @return the exit code of the job: that of the first rank that failed, 0 if none did */
-    private int runJob(JobRequest request, Machines where, int port, List<String> started) throws Exception
+    private int runJob(JobRequest request, Machines where, Allocation allocation, int port, List<String> started) throws Exception
     {
         JobSpec spec = where.spec;
 
         /* Printing the FastMPJ configuration header */
         FMPJRuntimeUtil.printHeader(spec);
-
-        if(!where.local() && request.npernode() > 0)
-            requireCapacity(where.hosts.size(), slots(where.machines), spec.nprocs(), request.npernode());
-
-        /* Process Mapping */
-        Allocation allocation;
-
-        if(spec.starter() == FMPJStarter.MULTICORE)
-        {
-            allocation = request.strategy().allocate(spec.nprocs(), where.machines.subList(0, 1));
-        }
-        else
-            allocation = request.strategy().allocate(spec.nprocs(), where.machines);
 
         if(request.displayMap())
             FMPJRuntimeUtil.printJobMap(allocation);
