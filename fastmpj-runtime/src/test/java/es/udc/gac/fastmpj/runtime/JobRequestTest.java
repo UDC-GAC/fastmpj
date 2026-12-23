@@ -28,6 +28,28 @@ class JobRequestTest
         return assertThrows(FMPJUsageException.class, () -> parse(args)).getMessage();
     }
 
+    private static JobRequest parseIn(Map<String, String> shell, String... args)
+    {
+        return JobRequest.parse(CommandParser.parse(JobRunner.RUN_SPEC, args), shell::get);
+    }
+
+    @Test
+    void aVariableWithoutAValueTakesTheOneOfTheShell()
+    {
+        JobRequest request = parseIn(Map.of("A", "x=y", "EMPTY", "", "B", "of the shell"), "-env", "A", "-env", "EMPTY", "-env", "B=given",
+                "-class", "my.Main");
+
+        assertEquals(Map.of("A", "x=y", "EMPTY", "", "B", "given"), request.spec().env());
+    }
+
+    @Test
+    void aVariableWithoutAValueThatTheShellDoesNotHaveIsAnError()
+    {
+        String message = assertThrows(FMPJUsageException.class, () -> parseIn(Map.of(), "-env", "MISSING", "-class", "my.Main")).getMessage();
+
+        assertTrue(message.contains("MISSING") && message.contains("-env"), message);
+    }
+
     @Test
     void withoutOptionsTheJobIsTheDefaultOneAndItsSizeIsLeftToTheMachines()
     {

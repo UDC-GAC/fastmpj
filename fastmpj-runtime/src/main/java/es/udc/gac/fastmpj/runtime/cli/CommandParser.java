@@ -140,7 +140,8 @@ public final class CommandParser
                 break;
 
             case KEY_VALUE:
-                if(value.indexOf('=') < 1)
+                // A name alone is allowed: what it takes its value from is up to the command
+                if(value.isEmpty() || value.charAt(0) == '=')
                     expected = option.valueName();
                 break;
 

@@ -61,7 +61,8 @@ final class GridEngineLauncher extends Launcher
             case FMPJRuntimeUtil.UNIX_OS:
             {
                 /* qrsh QRSH_OPTIONS machine environment;application [arguments] */
-                launchCommand = LaunchCommands.qrsh(launcherCommand, LAUNCHER_OPTIONS, machine, unixDaemonCommand(port));
+                launchCommand = LaunchCommands.qrsh(launcherCommand, LAUNCHER_OPTIONS, machine,
+                        LaunchCommands.forLoginShell(unixDaemonCommand(port)));
             }break;
 
             case FMPJRuntimeUtil.WINDOWS_OS:

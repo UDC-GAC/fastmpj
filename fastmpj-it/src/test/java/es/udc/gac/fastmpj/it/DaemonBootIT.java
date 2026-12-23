@@ -9,6 +9,7 @@ import java.time.Duration;
 import java.util.List;
 import java.util.Map;
 import java.util.concurrent.TimeUnit;
+import java.util.stream.Stream;
 
 import es.udc.gac.fastmpj.it.harness.FastMpjHome;
 import es.udc.gac.fastmpj.it.harness.Ports;
@@ -20,10 +21,13 @@ import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.Timeout;
 import org.junit.jupiter.api.io.TempDir;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.ValueSource;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertTrue;
+import static org.junit.jupiter.api.Assumptions.assumeTrue;
 
 /**
  * {@code fmpjdboot}: what it says for every machine of the hostfile when the daemon is already running, cannot be started, refuses
@@ -323,14 +327,39 @@ class DaemonBootIT
     }
 
     /** A copy whose fake ssh runs, on this machine, the command that the runtime gives it, with the port of the daemon changed if {@code listensOn} is not 0. */
+    @ParameterizedTest
+    @ValueSource(strings = {"sh", "bash", "zsh", "csh", "tcsh", "fish"})
+    void theDaemonStartsWhateverTheLoginShellIs(String loginShell) throws IOException
+    {
+        assumeTrue(Stream.of("/bin", "/usr/bin").anyMatch(bin -> Files.isExecutable(Path.of(bin, loginShell))), loginShell + " is not installed");
+
+        int free = Ports.free();
+
+        try(FastMpjHome node = withSshThatRunsTheCommand(free, 0, loginShell))
+        {
+            node.setProperty("fmpjDaemonClaimTimeout", "12");
+
+            Result result = bootWithSsh(node, "localhost");
+
+            assertEquals(0, result.exitCode(), () -> result + daemonDiagnostics(node, free));
+            assertTrue(result.contains("localhost: Starting fmpjd in port " + free + "...started"), () -> result + daemonDiagnostics(node, free));
+        }
+    }
+
     private FastMpjHome withSshThatRunsTheCommand(int port, int listensOn) throws IOException
+    {
+        return withSshThatRunsTheCommand(port, listensOn, "sh");
+    }
+
+    /* As sshd, which gives the command to the login shell of the user */
+    private FastMpjHome withSshThatRunsTheCommand(int port, int listensOn, String loginShell) throws IOException
     {
         String change = listensOn == 0 ? "" : "last=$(printf '%s' \"$last\" | sed 's/ -p " + port + " / -p " + listensOn + " /')\n";
         FastMpjHome node = withSsh("exit 0");
 
         // What the daemon prints is kept, because ssh would send it to a command that does not read it: a test that fails needs it (see daemonDiagnostics)
         Files.writeString(node.scratchDir().resolve("fake-ssh").resolve("ssh"), "#!/bin/sh\nif [ \"$1\" = \"-V\" ]; then echo OpenSSH_fake >&2; exit 0; fi\n"
-                + "for last; do :; done\n" + change + "exec sh -c \"$last\" >>'" + node.scratchDir().resolve(DAEMON_OUTPUT) + "' 2>&1\n");
+                + "for last; do :; done\n" + change + "exec " + loginShell + " -c \"$last\" >>'" + node.scratchDir().resolve(DAEMON_OUTPUT) + "' 2>&1\n");
         node.setProperty("fmpjDaemonPort", String.valueOf(port));
 
         return node;
