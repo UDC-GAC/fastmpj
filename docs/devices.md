@@ -50,6 +50,7 @@ Settings are in `conf/niodev.properties`; the file is optional and the defaults 
 |---|---|---|
 | `SO_SNDBUF` | 0 | size in bytes of the send buffer of the sockets; 0 leaves it to the operating system |
 | `SO_RCVBUF` | 0 | size in bytes of the receive buffer of the sockets; 0 leaves it to the operating system |
+| `CONNECT_TIMEOUT` | 300 | seconds that `MPI.Init` waits for the connections with all the other processes; then it fails and says which one is missing |
 | `PROGRESS_DRIVER` | true | the thread that waits for a request reads the network itself; `false` leaves all the reading to the selector thread |
 | `SPIN_TIME_US` | 0 | microseconds that the thread that waits for a request keeps polling before it blocks; 0 never polls |
 

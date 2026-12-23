@@ -17,6 +17,7 @@ class NioDefaultsTest
 
         assertEquals("0", values.get("SO_SNDBUF"), "the buffers are left to the operating system unless the user asks for a size");
         assertEquals("0", values.get("SO_RCVBUF"));
+        assertEquals("300", values.get("CONNECT_TIMEOUT"));
         assertEquals("0", values.get("SPIN_TIME_US"), "polling is off unless the user asks for it");
     }
 

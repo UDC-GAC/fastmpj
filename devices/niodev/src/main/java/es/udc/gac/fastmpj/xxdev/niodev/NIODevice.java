@@ -34,6 +34,7 @@ public class NIODevice extends Device
     private static final boolean TRACE = LOG.isLoggable(Level.TRACE);
     private static final long MIN_CONNECT_PAUSE_NANOS = 1_000_000L;
     private static final long MAX_CONNECT_PAUSE_NANOS = 50_000_000L;
+    private static final int MAX_RANKS_IN_MESSAGE = 10;
 
     static ProcessID[] pids;
     private static int port;
@@ -181,11 +182,12 @@ public class NIODevice extends Device
         selectorThread.start();
 
         /* The selector thread already accepts the greater ranks: they do not have to wait until this process has connected to all the lower ones */
-        connectToLowerRanks(pList);
+        final long deadline = System.nanoTime() + NIODeviceUtil.CONNECT_TIMEOUT_SECONDS * 1_000_000_000L;
+        connectToLowerRanks(pList, deadline);
 
         /* All peers are connected? */
-        awaitPeers(writableChannels);
-        awaitPeers(readableChannels);
+        awaitPeers(writableChannels, deadline);
+        awaitPeers(readableChannels, deadline);
     }
 
     private InetAddress localAddress() throws XxDevException
@@ -242,11 +244,8 @@ public class NIODevice extends Device
     }
 
     /* Every pair of processes opens its two channels from the process with the greater rank, which connects to the ports that the other one listens on */
-    private void connectToLowerRanks(int[] pList) throws XxDevException
+    private void connectToLowerRanks(int[] pList, long deadline) throws XxDevException
     {
-        ByteBuffer rankMessage = ByteBuffer.allocate(Integer.SIZE/8);
-        rankMessage.putInt(myRank);
-
         for(int temp = 0; temp < nprocs - 1; temp++)
         {
             int peer = pids[temp].getRank();
@@ -254,14 +253,14 @@ public class NIODevice extends Device
             if(peer >= myRank)
                 continue;
 
-            SocketChannel readable = connectToPeer(true, temp, pList, rankMessage);
+            SocketChannel readable = connectToPeer(true, temp, pList, deadline);
 
             synchronized (readableChannels)
             {
                 readableChannels[peer] = readable;
             }
 
-            SocketChannel writable = connectToPeer(false, temp, pList, rankMessage);
+            SocketChannel writable = connectToPeer(false, temp, pList, deadline);
 
             synchronized (writableChannels)
             {
@@ -273,19 +272,29 @@ public class NIODevice extends Device
     /*
      * The peer may not be listening yet, so a failed attempt is repeated until it works (the peers start at different times). The pause between attempts is
      * an eighth of the time that has passed since the first one, from 1 to 50 ms: a short wait is not made much longer, and a long one does not keep a core busy.
+     * A peer that is never there (its node is off the network, or it ended) is given up at the deadline.
      */
-    private SocketChannel connectToPeer(boolean readable, int peerIndex, int[] pList, ByteBuffer rankMessage) throws XxDevException
+    private SocketChannel connectToPeer(boolean readable, int peerIndex, int[] pList, long deadline) throws XxDevException
     {
+        final InetSocketAddress address = new InetSocketAddress(processNames[peerIndex], pList[peerIndex] + (readable ? 0 : 1));
+
+        if(address.isUnresolved())
+            throw new XxDevException("Rank " + myRank + " cannot connect to rank " + pids[peerIndex].getRank() + ": unknown host " + processNames[peerIndex]);
+
         final long start = System.nanoTime();
 
         while(true)
         {
             try
             {
-                return openChannel(readable, peerIndex, pList, rankMessage);
+                return openChannel(readable, peerIndex, address, deadline);
             }
             catch (IOException ioe)
             {
+                if(System.nanoTime() - deadline >= 0)
+                    throw new XxDevException("Rank " + myRank + " could not connect to rank " + pids[peerIndex].getRank() + " (" + processNames[peerIndex] + ":"
+                            + address.getPort() + ")" + timeoutText() + ": " + ioe.getMessage(), ioe);
+
                 LockSupport.parkNanos(Math.min(Math.max((System.nanoTime() - start) / 8, MIN_CONNECT_PAUSE_NANOS), MAX_CONNECT_PAUSE_NANOS));
             }
             catch (Exception e)
@@ -302,53 +311,80 @@ public class NIODevice extends Device
      * The channel is not bound to a local address: the system would give it a local port that no other connection can use, and a large job would take all
      * those of a node. The interface is the one of the route to the peer, whose name chooses the network, and binding the channel would not change that.
      */
-    private SocketChannel openChannel(boolean readable, int peerIndex, int[] pList, ByteBuffer rankMessage) throws IOException
+    private SocketChannel openChannel(boolean readable, int peerIndex, InetSocketAddress address, long deadline) throws IOException
     {
-        SocketChannel channel = SocketChannel.open();
-        channel.configureBlocking(true);
-
         final int peerRank = pids[peerIndex].getRank();
-        final String peerHost = processNames[peerIndex];
-        final int peerPort = pList[peerIndex] + (readable ? 0 : 1);
-        LOG.log(Level.DEBUG, () -> "Connecting to a peer: rank=" + myRank + ", peer=" + peerRank + ", host=" + peerHost
-                + ", port=" + peerPort + ", channel=" + (readable ? "readable" : "writable"));
+        LOG.log(Level.DEBUG, () -> "Connecting to a peer: rank=" + myRank + ", peer=" + peerRank + ", host=" + address.getHostString()
+                + ", port=" + address.getPort() + ", channel=" + (readable ? "readable" : "writable"));
 
-        channel.connect(new InetSocketAddress(peerHost, peerPort));
+        SocketChannel channel = SocketChannel.open();
 
-        rankMessage.flip();
-        channel.write(rankMessage);
-
-        if(readable)
+        try
         {
-            channel.configureBlocking(false);
-            channel.register(selector,SelectionKey.OP_READ);
-            /* The selector thread may be blocked in a select() that began without this channel */
-            selector.wakeup();
+            channel.configureBlocking(true);
+            channel.socket().connect(address, (int) Math.min(Math.max((deadline - System.nanoTime()) / 1_000_000, 1), Integer.MAX_VALUE));
+            channel.write(ByteBuffer.allocate(Integer.SIZE/8).putInt(0, myRank));
+
+            if(readable)
+            {
+                channel.configureBlocking(false);
+                channel.register(selector,SelectionKey.OP_READ);
+                /* The selector thread may be blocked in a select() that began without this channel */
+                selector.wakeup();
+            }
+
+            channel.socket().setTcpNoDelay(true);
+            NIODeviceUtil.configureSocketBuffers(channel.socket());
+
+            return channel;
         }
-
-        channel.socket().setTcpNoDelay(true);
-        NIODeviceUtil.configureSocketBuffers(channel.socket());
-
-        return channel;
+        catch(IOException e)
+        {
+            channel.close();
+            throw e;
+        }
     }
 
     /* The selector thread accepts the channels of the greater ranks and wakes up the threads that wait here when all of them are connected */
-    private static void awaitPeers(SocketChannel[] channels) throws XxDevException
+    private static void awaitPeers(SocketChannel[] channels, long deadline) throws XxDevException
     {
         synchronized (channels)
         {
             while (NIOSelectorThread.getConnectedSocketChannels(channels) != nprocs)
             {
+                long millis = (deadline - System.nanoTime()) / 1_000_000;
+
+                if(millis <= 0)
+                    throw new XxDevException("Rank " + myRank + ": " + missing(channels) + " did not connect" + timeoutText());
+
                 try
                 {
-                    channels.wait();
+                    channels.wait(millis);
                 }
-                catch (Exception e)
+                catch (InterruptedException e)
                 {
                     throw new XxDevException(e);
                 }
             }
         }
+    }
+
+    private static String timeoutText()
+    {
+        return " in " + NIODeviceUtil.CONNECT_TIMEOUT_SECONDS + " seconds (" + NIODeviceUtil.CONNECT_TIMEOUT_PARAMETER + " in niodev.properties)";
+    }
+
+    /* The ranks that have no channel, the first ones if they are many */
+    private static String missing(SocketChannel[] channels)
+    {
+        List<String> ranks = new LinkedList<>();
+
+        for(int i = 0; i < nprocs; i++)
+            if(i != myRank && channels[i] == null)
+                ranks.add(String.valueOf(i));
+
+        int more = ranks.size() - MAX_RANKS_IN_MESSAGE;
+        return (ranks.size() == 1 ? "rank " : "ranks ") + String.join(", ", more > 0 ? ranks.subList(0, MAX_RANKS_IN_MESSAGE) : ranks) + (more > 0 ? " and " + more + " more" : "");
     }
 
     @Override

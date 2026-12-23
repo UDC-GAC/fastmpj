@@ -22,13 +22,16 @@ import java.util.concurrent.Semaphore;
 import java.util.concurrent.ThreadLocalRandom;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicReference;
+import java.util.concurrent.locks.LockSupport;
 
 import es.udc.gac.fastmpj.xxdev.ProcessID;
+import es.udc.gac.fastmpj.xxdev.XxDevException;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.Timeout;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertInstanceOf;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertTrue;
@@ -91,6 +94,7 @@ class NIOConnectPeersTest
     private void job(int rank, int nprocs) throws IOException
     {
         NIOProgress.reset();
+        NIODeviceUtil.CONNECT_TIMEOUT_SECONDS = 50; /* the tests that are not about it do not get there */
         NIODevice.myRank = rank;
         NIODevice.nprocs = nprocs;
         NIODevice.processNames = new String[nprocs];
@@ -363,6 +367,124 @@ class NIOConnectPeersTest
             new NIODevice().connectPeers(LOOPBACK, test.ports);
             System.exit(NIOSelectorThread.getConnectedSocketChannels(NIODevice.writableChannels) == 51 ? 0 : 1);
         }
+    }
+
+    /* Waits for the process to give up, and returns what it says */
+    private String giveUp(int timeoutSeconds) throws Exception
+    {
+        NIODeviceUtil.CONNECT_TIMEOUT_SECONDS = timeoutSeconds;
+        long begin = System.nanoTime();
+        startConnecting();
+        connecting.join(10_000);
+        long millis = (System.nanoTime() - begin) / 1_000_000;
+
+        assertTrue(!connecting.isAlive(), "it gives up");
+        assertTrue(millis >= timeoutSeconds * 1000L - 50 && millis < timeoutSeconds * 1000L + 3000, "it gives up in time: " + millis + " ms");
+        assertNotNull(failure.get());
+        assertInstanceOf(XxDevException.class, failure.get());
+        String message = failure.get().getMessage();
+        assertTrue(message.contains("CONNECT_TIMEOUT"), message);
+        return message;
+    }
+
+    @Test
+    void aProcessGivesUpIfAnotherOneNeverListens() throws Exception
+    {
+        job(1, 2);
+        String message = giveUp(1);
+        assertTrue(message.contains("rank 0") && message.contains(LOOPBACK.getHostAddress() + ":" + ports[0]), message);
+    }
+
+    /* As a node that is off the network or drops the packets: the connection is neither accepted nor refused */
+    @Test
+    void aProcessGivesUpIfAnotherOneDoesNotAnswer() throws Exception
+    {
+        job(1, 2);
+        ServerSocketChannel full = ServerSocketChannel.open();
+        open.add(full);
+        full.bind(new InetSocketAddress(LOOPBACK, ports[0]), 1);
+
+        for(int i = 0; i < 4; i++)
+        {
+            Socket client = new Socket();
+            open.add(client);
+
+            try
+            {
+                client.connect(full.getLocalAddress(), 200);
+            }
+            catch(SocketTimeoutException noRoom)
+            {
+                break;
+            }
+        }
+
+        String message = giveUp(1);
+        assertTrue(message.contains("rank 0"), message);
+    }
+
+    @Test
+    void aProcessSaysWhichOnesHaveNotConnectedToIt() throws Exception
+    {
+        job(0, 4);
+        Thread two = new Thread(() ->
+        {
+            for(boolean connected = false; !connected;)
+            {
+                try
+                {
+                    connectAsRank(2);
+                    connected = true;
+                }
+                catch(IOException notListening)
+                {
+                    LockSupport.parkNanos(5_000_000L);
+                }
+            }
+        });
+        two.start();
+        String message = giveUp(1);
+        two.join();
+        assertTrue(message.contains("ranks 1, 3 ") || message.contains("ranks 1, 3:"), message);
+    }
+
+    /* One that connects and ends, or stops, before it says who it is */
+    @Test
+    void aProcessGivesUpIfAnotherOneConnectsAndSaysNothing() throws Exception
+    {
+        job(0, 2);
+        AtomicReference<SocketChannel> silent = new AtomicReference<>();
+        Thread one = new Thread(() ->
+        {
+            while(silent.get() == null)
+            {
+                try
+                {
+                    silent.set(SocketChannel.open(new InetSocketAddress(LOOPBACK, ports[0])));
+                }
+                catch(IOException notListening)
+                {
+                    LockSupport.parkNanos(5_000_000L);
+                }
+            }
+        });
+        one.start();
+        String message = giveUp(1);
+        one.join();
+        silent.get().write(ByteBuffer.allocate(4).putInt(0, 1)); /* lets the selector thread go on to its end */
+        open.add(silent.get());
+        assertTrue(message.contains("rank 1"), message);
+    }
+
+    @Test
+    void theTimeoutIsANumberOfSecondsInsideARange()
+    {
+        assertEquals(20, NIODeviceUtil.parseConnectTimeout("20"));
+        assertEquals(1, NIODeviceUtil.parseConnectTimeout(" 1 "));
+        assertEquals(86400, NIODeviceUtil.parseConnectTimeout("86400"));
+
+        for(String invalid : new String[]{null, "", " ", "0", "-5", "86401", "ten", "1.5"})
+            assertEquals(300, NIODeviceUtil.parseConnectTimeout(invalid), "the default for <" + invalid + ">");
     }
 
     @Test
