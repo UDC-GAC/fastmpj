@@ -181,7 +181,7 @@ public class NIODevice extends Device
         selectorThread.start();
 
         /* The selector thread already accepts the greater ranks: they do not have to wait until this process has connected to all the lower ones */
-        connectToLowerRanks(iaddress, pList);
+        connectToLowerRanks(pList);
 
         /* All peers are connected? */
         awaitPeers(writableChannels);
@@ -242,7 +242,7 @@ public class NIODevice extends Device
     }
 
     /* Every pair of processes opens its two channels from the process with the greater rank, which connects to the ports that the other one listens on */
-    private void connectToLowerRanks(InetAddress iaddress, int[] pList) throws XxDevException
+    private void connectToLowerRanks(int[] pList) throws XxDevException
     {
         ByteBuffer rankMessage = ByteBuffer.allocate(Integer.SIZE/8);
         rankMessage.putInt(myRank);
@@ -254,14 +254,14 @@ public class NIODevice extends Device
             if(peer >= myRank)
                 continue;
 
-            SocketChannel readable = connectToPeer(true, temp, iaddress, pList, rankMessage);
+            SocketChannel readable = connectToPeer(true, temp, pList, rankMessage);
 
             synchronized (readableChannels)
             {
                 readableChannels[peer] = readable;
             }
 
-            SocketChannel writable = connectToPeer(false, temp, iaddress, pList, rankMessage);
+            SocketChannel writable = connectToPeer(false, temp, pList, rankMessage);
 
             synchronized (writableChannels)
             {
@@ -274,7 +274,7 @@ public class NIODevice extends Device
      * The peer may not be listening yet, so a failed attempt is repeated until it works (the peers start at different times). The pause between attempts is
      * an eighth of the time that has passed since the first one, from 1 to 50 ms: a short wait is not made much longer, and a long one does not keep a core busy.
      */
-    private SocketChannel connectToPeer(boolean readable, int peerIndex, InetAddress iaddress, int[] pList, ByteBuffer rankMessage) throws XxDevException
+    private SocketChannel connectToPeer(boolean readable, int peerIndex, int[] pList, ByteBuffer rankMessage) throws XxDevException
     {
         final long start = System.nanoTime();
 
@@ -282,7 +282,7 @@ public class NIODevice extends Device
         {
             try
             {
-                return openChannel(readable, peerIndex, iaddress, pList, rankMessage);
+                return openChannel(readable, peerIndex, pList, rankMessage);
             }
             catch (IOException ioe)
             {
@@ -298,12 +298,14 @@ public class NIODevice extends Device
     /*
      * The first message of a channel is the rank of this process. The peer reads from the channel that this process
      * writes to, so the readable channels go to the port of the peer and the writable ones to the next one.
+     *
+     * The channel is not bound to a local address: the system would give it a local port that no other connection can use, and a large job would take all
+     * those of a node. The interface is the one of the route to the peer, whose name chooses the network, and binding the channel would not change that.
      */
-    private SocketChannel openChannel(boolean readable, int peerIndex, InetAddress iaddress, int[] pList, ByteBuffer rankMessage) throws IOException
+    private SocketChannel openChannel(boolean readable, int peerIndex, int[] pList, ByteBuffer rankMessage) throws IOException
     {
         SocketChannel channel = SocketChannel.open();
         channel.configureBlocking(true);
-        channel.socket().bind(new InetSocketAddress(iaddress, 0));
 
         final int peerRank = pids[peerIndex].getRank();
         final String peerHost = processNames[peerIndex];
