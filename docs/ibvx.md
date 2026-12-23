@@ -32,6 +32,15 @@ This only matters if `memlock` is not unlimited, which is rare on the nodes of a
 
 With `IBVX_PRINT_RDMA_DEVICE_INFO=1` every process prints the device, the inline size, the pools and the registered memory at start.
 
+## Start
+
+`MPI.Init` connects every process with all the others, and for that they have to exchange some data first. `IBVX_INIT` chooses how:
+
+- **`TCP`** (the default) uses the ordinary network: the first process listens on one port, all the others connect to it, and it gives each one the data of the rest. `TCP_V3` is an old name of this method. The older methods `TCP_V1` and `TCP_V2` were removed, and their names now mean `TCP`, with a warning.
+- **`RDMA_CM`** uses the connection manager of the RDMA network. The names in the machines file have to resolve to the IP addresses of the RDMA interfaces (IPoIB on InfiniBand). iWARP devices need it.
+
+A process that finds nobody listening on the port of the first one tries again, for `IBVX_CONNECT_TIMEOUT` seconds at most (300 by default). If a process ends in the middle of the exchange, `MPI.Init` fails.
+
 ## Messages that nobody has asked for
 
 A process may receive messages before its program has posted the receive that wants them, or while it waits for a different message. The receive buffers of a source would fill up, and the sender would have to stop until there was room. IBVX does not let that happen: when the buffers that are waiting for a message fall below a quarter of the pool of a source, it copies the messages that nobody has taken out of the pool, into memory of its own, and puts the buffers back, until half of them are free again. The messages keep their order, and are found in the same way whether they are in the pool or in a copy.

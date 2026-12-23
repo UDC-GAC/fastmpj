@@ -26,6 +26,7 @@ add_library(ibvx SHARED
 	src/ibv.c
 	src/ibvx.c
 	src/rdma_cm.c
+	src/tcp_exchange.c
 	src/utils.c)
 # include/ only has the public API (ibvx.h); the other headers are private and live in src/
 target_include_directories(ibvx
@@ -57,6 +58,17 @@ add_executable(ibvx_config_test test/ibvx_config_test.c)
 target_link_libraries(ibvx_config_test PRIVATE ibvx)
 add_test(NAME ibvx_config_test COMMAND ibvx_config_test)
 set_tests_properties(ibvx_config_test PROPERTIES TIMEOUT 30)
+
+add_executable(ibvx_exchange_test test/ibvx_exchange_test.c)
+target_include_directories(ibvx_exchange_test PRIVATE src ${RDMACM_INCLUDE_DIR})
+target_link_libraries(ibvx_exchange_test PRIVATE ibvx)
+add_test(NAME ibvx_exchange_test COMMAND ibvx_exchange_test)
+set_tests_properties(ibvx_exchange_test PROPERTIES TIMEOUT 120)
+
+add_executable(ibvx_listen_test test/ibvx_listen_test.c)
+target_link_libraries(ibvx_listen_test PRIVATE ibvx)
+add_test(NAME ibvx_listen_test COMMAND ibvx_listen_test)
+set_tests_properties(ibvx_listen_test PROPERTIES TIMEOUT 30 ENVIRONMENT "IBVX_HOME=${CMAKE_CURRENT_SOURCE_DIR}")
 
 # Tests with two processes that need an RDMA device (soft-RoCE is enough); they are skipped (code 77) if there is none
 add_executable(ibvx_sync_test test/ibvx_sync_test.c)

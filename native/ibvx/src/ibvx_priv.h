@@ -29,9 +29,10 @@
 #define IBVX_VERNO_MINOR 8
 
 #define SLEEP_100MS			100000	/* For usleep C function: 100000 us = 100 ms */
-#define SLEEP_50MS                     	50000  	/* For usleep C function: 50000 us = 50 ms */
 #define SLEEP_20MS			20000	/* For usleep C function: 20000 us = 20 ms */
 #define SLEEP_10MS			10000	/* For usleep C function: 10000 us = 10 ms */
+#define CONNECT_RETRY_MIN_US		1000	/* Microseconds between two attempts to connect to a process that does not listen yet: an eighth of the */
+#define CONNECT_RETRY_MAX_US		50000	/* time that has passed since the first one, between these two limits */
 #define REQUEST_SEND			100	/* Request type for send messages with EAGER protocol using Send */
 #define REQUEST_SEND_RDMA_WRITE		101	/* Request type for send messages with RENDEZVOUS protocol using RDMA_WRITE */
 #define REQUEST_RECV			102	/* Request type for receive messages with EAGER/RENDEZVOUS protocols */
@@ -55,11 +56,11 @@
 #define IBVX_TAG			65534
 #define IBVX_CONTEXT			65534
 #define IBVX_SELF_SEND			65534
-#define IBVX_TCP_INIT_V1		1000
-#define IBVX_TCP_INIT_V2		1001
-#define IBVX_TCP_INIT_V3		1002
+#define IBVX_TCP_INIT_V1		1000	/* Removed: checkEnvironment warns and changes it to IBVX_TCP_INIT */
+#define IBVX_TCP_INIT_V2		1001	/* Removed, too */
+#define IBVX_TCP_INIT			1002
 #define IBVX_RDMA_CM_INIT		2000
-#define IBVX_INIT_DEFAULT		IBVX_TCP_INIT_V3
+#define IBVX_INIT_DEFAULT		IBVX_TCP_INIT
 #define IBVX_INIT_PORT_DEFAULT		30000
 #define IBVX_PORT_DEFAULT		1
 #define IBVX_PORT_GID_INDEX_DEFAULT	0
