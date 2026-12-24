@@ -3118,6 +3118,10 @@ public class Intracomm extends Comm
 
     /**
      * Non-Blocking FT Alltoall
+     * <p>
+     * Every process sends to all the others without waiting and then receives from them. The sends start at the next process and go round,
+     * so that the processes do not all send to the same one at the same time, and the receives follow the order in which the others reach
+     * this process.
      */
     private void nbFTAlltoall(Object sendbuf,
             int sendoffset,
@@ -3129,45 +3133,26 @@ public class Intracomm extends Comm
             Datatype recvtype, int me, int size) throws MPIException
     {
         Request req[] = new Request[size];
-        int soffset = -1, scount = -1, roffset = -1, rcount = -1;
 
-        for (int i = 0; i < size; i++)
+        for (int k = 1; k < size; k++)
         {
-            if (i != me)
-                req[i] = isend(sendbuf, sendoffset, sendcount, sendtype, i, ALLTOALL_TAG, contextColls);
-            else
-            {
-                soffset = sendoffset;
-                scount = sendcount;
-            }
-            sendoffset += sendcount;
+            int dest = (me + k) % size;
+            req[k] = isend(sendbuf, sendoffset + dest * sendcount, sendcount, sendtype, dest, ALLTOALL_TAG, contextColls);
         }
 
-        for (int i = 0; i < size; i++)
+        for (int k = 1; k < size; k++)
         {
-            if (i != me)
-                recv(recvbuf, recvoffset, recvcount, recvtype, i, ALLTOALL_TAG, contextColls);
-            else
-            {
-                roffset = recvoffset;
-                rcount = recvcount;
-            }
-            recvoffset += recvcount;
+            int source = (me - k + size) % size;
+            recv(recvbuf, recvoffset + source * recvcount, recvcount, recvtype, source, ALLTOALL_TAG, contextColls);
         }
 
-        //copy from sendbuffer to recvbuffer ...
-        if (scount != rcount)
+        if (sendcount != recvcount)
             throw error(new MPIErrIntern("nbFTAlltoall: rcount is not equal to scount, this should never happen..."));
 
-        System.arraycopy(sendbuf, soffset, recvbuf, roffset, rcount*recvtype.Size());
+        System.arraycopy(sendbuf, sendoffset + me * sendcount, recvbuf, recvoffset + me * recvcount, recvcount*recvtype.Size());
 
-        for (int i = 0; i < size; i++)
-        {
-            if (i == me)
-                continue;
-
-            req[i].Wait();
-        }
+        for (int k = 1; k < size; k++)
+            req[k].Wait();
     }
     /* END ALLTOALL */
 
