@@ -282,6 +282,18 @@ class ExchangeOrderTest
         assertFalse(device.events.stream().anyMatch(e -> e.startsWith("send ")), "no blocking send of objects: " + device.events);
     }
 
+    /**
+     * If every process sent in rank order, all of them would send to rank 0 first, then all to rank 1, and the network link of each node
+     * would be idle most of the time: rank 1 of 4 starts with the next process, and receives in the order in which the others reach it.
+     */
+    @Test
+    void theNonBlockingAlltoallStartsWithADifferentDestinationInEachProcess() throws MPIException
+    {
+        force("alltoall", Intracomm.NB_ALLTOALL);
+        alltoallOfInts(1);
+        assertEquals(java.util.Arrays.asList("isend 2", "isend 3", "isend 0", "recv 0", "recv 3", "recv 2", "wait isend 2", "wait isend 3", "wait isend 0"), device.events);
+    }
+
     /*
      * The default algorithm of Alltoall for small messages (73) was, in FastMPJ 1.0_7, every blocking send in rank order and then every
      * blocking receive. It hangs when a send waits for its receive, so the receives are posted first, which costs more than
