@@ -110,6 +110,12 @@ void IBV_PutCopyBuffer(void *buffer);
 int IBV_IsendCopies(uint32_t size,uint16_t rankDst);
 /* The same for IBV_Issend: a small message of a synchronous send is copied too (it completes when the receiver has matched it, not before) */
 int IBV_IssendCopies(uint32_t size,uint16_t rankDst);
+/*
+ * The memory of the caller may not be where it was: some of it may have been given back to the system, and may be taken again at the same address with other
+ * memory behind. IBVX keeps the memory of the large messages registered in case it is used again (IBVX_RCACHE), and does not use after this call what it
+ * registered before. The buffers of the operations under way have to stay where they are, as always. Any thread can call it, at any moment.
+ */
+void IBV_MemoryMayHaveMoved(void);
 int IBV_Iprobe(uint16_t rankSrc,uint16_t tag,uint16_t context,ibv_status_t *status);
 int IBV_Probe(uint16_t rankSrc,uint16_t tag,uint16_t context,ibv_status_t *status);
 

@@ -1,4 +1,5 @@
 #include <jni.h>
+#include <jvmti.h>
 #include "es_udc_gac_fastmpj_xxdev_ibvdev_IBVDevice.h"
 #include <ibvx.h>
 #include <stdlib.h>
@@ -20,6 +21,37 @@ jfieldID FID_xxdev_status_bytes;
 jfieldID FID_xxdev_status_numObj;
 
 
+/* The virtual machine tells the library when it is going to collect the garbage */
+static int collectionsNoticed = 0;
+
+static void JNICALL collectionStarts(jvmtiEnv *jvmti)
+{
+	IBV_MemoryMayHaveMoved();
+}
+
+/*
+ * ibvx keeps the arrays of the large messages registered, by address, and the virtual machine can give the memory of the heap back to the system and take it
+ * again at the same addresses, with other memory behind. The memory of an array cannot be given back before a collection finds that the array is garbage, and an array does
+ * not move while an operation uses it, so it is enough to forget at the start of each collection what was registered before. A library that is not an agent
+ * can ask for that event too.
+ */
+static int noticeCollections(void)
+{
+	jvmtiEnv *jvmti;
+	jvmtiCapabilities capabilities;
+	jvmtiEventCallbacks callbacks;
+
+	memset(&capabilities,0,sizeof(capabilities));
+	memset(&callbacks,0,sizeof(callbacks));
+	capabilities.can_generate_garbage_collection_events=1;
+	callbacks.GarbageCollectionStart=collectionStarts;
+
+	return (*jvm)->GetEnv(jvm,(void **)&jvmti,JVMTI_VERSION_1_2) == JNI_OK
+		&& (*jvmti)->AddCapabilities(jvmti,&capabilities) == JVMTI_ERROR_NONE
+		&& (*jvmti)->SetEventCallbacks(jvmti,&callbacks,sizeof(callbacks)) == JVMTI_ERROR_NONE
+		&& (*jvmti)->SetEventNotificationMode(jvmti,JVMTI_ENABLE,JVMTI_EVENT_GARBAGE_COLLECTION_START,NULL) == JVMTI_ERROR_NONE;
+}
+
 JNIEXPORT jint JNICALL JNI_OnLoad(JavaVM *vm, void *reserved)
 {
 	JNIEnv *env;        
@@ -28,16 +60,18 @@ JNIEXPORT jint JNICALL JNI_OnLoad(JavaVM *vm, void *reserved)
   	if (JNI_OK!=(*vm)->GetEnv(vm,(void **)&env,JNI_VERSION_1_4))
     		exit(-1);
 
+	collectionsNoticed=noticeCollections();
+
 	return JNI_VERSION_1_4;
 }
 
 /*
  * Class:     es_udc_gac_fastmpj_xxdev_ibvdev_IBVDevice
  * Method:    nativeInit
- * Signature: (Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;)V
+ * Signature: (Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Z)V
  */
 JNIEXPORT void JNICALL Java_es_udc_gac_fastmpj_xxdev_ibvdev_IBVDevice_nativeInit
-  (JNIEnv *env, jobject jthis, jstring rank, jstring nprocs, jstring machineFile, jstring psl, jstring port)
+  (JNIEnv *env, jobject jthis, jstring rank, jstring nprocs, jstring machineFile, jstring psl, jstring port, jboolean onlyInCollections)
 {
 	int argc = 4;
 	char **argv = (char**)calloc(argc,sizeof(char*));
@@ -60,6 +94,13 @@ JNIEXPORT void JNICALL Java_es_udc_gac_fastmpj_xxdev_ibvdev_IBVDevice_nativeInit
 	if(setenv("IBVX_INIT_PORT", ibvx_port, 1)==-1)
 	{
 		perror("nativeInit->setenv (IBVX_INIT_PORT)");
+		exit(-1);
+	}
+
+	/* The cache of registered memory needs to know when the memory of the heap may be given back: without that, each large message registers its own */
+	if((!onlyInCollections || !collectionsNoticed) && setenv("IBVX_RCACHE", "0", 1)==-1)
+	{
+		perror("nativeInit->setenv (IBVX_RCACHE)");
 		exit(-1);
 	}
 

@@ -74,7 +74,7 @@ public class IBVDevice extends Device
         Integer port = DeviceUtil.getPort();
         File machinesIBVX = new File(DeviceUtil.getMachineFile());
 
-        nativeInit(myRank.toString(),nprocs.toString(),machinesIBVX.getAbsolutePath(),psl.toString(),port.toString());
+        nativeInit(myRank.toString(),nprocs.toString(),machinesIBVX.getAbsolutePath(),psl.toString(),port.toString(),IBVCollectors.memoryIsFreedOnlyInCollections());
 
         return pids;
     }
@@ -449,7 +449,7 @@ public class IBVDevice extends Device
     private native void nativeIssendObjects(byte buf[], int rankDst, int tag, int context, int objects, IBVSendRequest req);
     private native void nativeProbe(int rankSrc, int tag, int context, Status status);
     private native int nativeIprobe(int rankSrc, int tag, int context, Status status);
-    private native void nativeInit(String rank, String nprocs, String machinesFile, String psl, String port);
+    private native void nativeInit(String rank, String nprocs, String machinesFile, String psl, String port, boolean onlyInCollections);
     private native void nativeFinish();
 
     private static native void nativeDeviceInit();
