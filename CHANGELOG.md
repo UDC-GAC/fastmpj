@@ -28,6 +28,7 @@ Releases up to 1.0_7 used the `major.minor_patch` scheme. Their entries below ke
 - **niodev:** `MPI.Init` waited for ever, without a message, for a process that could not be reached (a node that is off the network, or a firewall that drops the packets). It now fails after `CONNECT_TIMEOUT` seconds (300 by default, in `niodev.properties`) and says which process is missing.
 - **niodev:** a job could block in `MPI.Init` if a large one had ended less than a minute before, because every connection reserved a local port of the node, and a job of several hundred processes needed more than there are. The connections now share the local ports. The network that is used does not change: it is the one of the names of the nodes.
 - **native:** IBVX did not build with GCC 15 or later, which use the C23 standard by default.
+- **ibvdev, native:** blocking messages larger than the protocol switch limit (`-psl`) could arrive with wrong data, without any error, if the heap of a process had shrunk and grown again, for example after `System.gc()`. IBVX keeps the arrays of these messages registered with the network, by address, and it did not know that the virtual machine had given their memory back to the system. It now forgets them at the start of each garbage collection. With ZGC and Shenandoah, which free memory while the program runs, it does not keep any. In 2.0.0 and 2.0.1, set `IBVX_RCACHE=0`, or give `-Xms` and `-Xmx` the same value.
 
 ## [2.0.1] - 2026-12-23
 
