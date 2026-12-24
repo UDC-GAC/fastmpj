@@ -4093,6 +4093,13 @@ public class Intracomm extends Comm
             Object recvbuf, int recvoffset, int[] recvcounts,
             Datatype datatype, Op op, int me, int size) throws MPIException
     {
+        // With objects the blocking sends below can wait for ever (see primitives): they keep the non-blocking sends
+        if(!primitives(recvbuf))
+        {
+            nbBKTReduceScatter(sendbuf, sendoffset, recvbuf, recvoffset, recvcounts, datatype, op, me, size);
+            return;
+        }
+
         int prev = me-1;
         int next = me+1;
 
@@ -4104,16 +4111,17 @@ public class Intracomm extends Comm
         int curi = next;
         Object tmpbuf;
 
+        /* In every step the receive is posted before the send, so that no process waits in a send while its neighbours do the same */
         for(int i=0;i<(size-1);i++)
         {
+            int following = (curi + 1) % size;
+
+            tmpbuf = MPIUtil.createTemporaryBuffer(datatype,recvcounts[following]);
+            Request receive = irecv(tmpbuf,0,recvcounts[following],datatype,next,REDUCE_SCATTER_TAG,contextColls);
+
             send(recvbuf,MPIUtil.offset(recvoffset,curi,recvcounts,datatype.Size()),recvcounts[curi],datatype,prev,REDUCE_SCATTER_TAG,contextColls);
-
-            curi = curi+1;
-            if(curi==size)
-                curi = 0;
-
-            tmpbuf = MPIUtil.createTemporaryBuffer(datatype,recvcounts[curi]);
-            recv(tmpbuf,0,recvcounts[curi],datatype,next,REDUCE_SCATTER_TAG,contextColls);
+            receive.Wait();
+            curi = following;
 
             //operation
             op.perform(tmpbuf, 0, recvbuf, MPIUtil.offset(recvoffset,curi,recvcounts,datatype.Size()), recvcounts[curi], datatype);
