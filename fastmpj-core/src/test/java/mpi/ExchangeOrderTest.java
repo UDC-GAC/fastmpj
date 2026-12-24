@@ -165,6 +165,17 @@ class ExchangeOrderTest
         checkSchedule(true);
     }
 
+    /** If every process of the ring sent before it posted its receive, a message that waits for its receive would block all of them */
+    @Test
+    void theBlockingRingOfReduceScatterPostsEachReceiveBeforeTheSend() throws MPIException
+    {
+        force("reducescatter", Intracomm.B_BKT_REDUCESCATTER);
+        comm.Reduce_scatter(new int[4], 0, new int[1], 0, new int[] {1, 1, 1, 1}, MPI.INT, MPI.SUM);
+
+        // three steps: the block of a neighbour comes from the next process (2) and goes to the previous one (0)
+        assertEquals(java.util.Arrays.asList("irecv 2", "send 0", "wait irecv 2", "irecv 2", "send 0", "wait irecv 2", "irecv 2", "send 0", "wait irecv 2"), device.events);
+    }
+
     /** A device that does not copy gets the overlap of the non-blocking sends, which a blocking send in turn would lose */
     @Test
     void aDeviceThatDoesNotCopyKeepsTheNonBlockingSendsOfAlltoall() throws MPIException
@@ -292,6 +303,21 @@ class ExchangeOrderTest
         force("alltoall", Intracomm.NB_ALLTOALL);
         alltoallOfInts(1);
         assertEquals(java.util.Arrays.asList("isend 2", "isend 3", "isend 0", "recv 0", "recv 3", "recv 2", "wait isend 2", "wait isend 3", "wait isend 0"), device.events);
+    }
+
+    @Test
+    void objectsAreSentWithNonBlockingSendsInTheRingOfReduceScatter() throws MPIException
+    {
+        User_function nothing = new User_function()
+        {
+            @Override
+            public void Call(Object invec, int inoffset, Object inoutvec, int inoutoffset, int count, Datatype datatype)
+            {}
+        };
+
+        force("reducescatter", Intracomm.B_BKT_REDUCESCATTER);
+        comm.Reduce_scatter(new Object[4], 0, new Object[1], 0, new int[] {1, 1, 1, 1}, MPI.OBJECT, new Op(nothing, true));
+        checkNoBlockingSends();
     }
 
     /*
