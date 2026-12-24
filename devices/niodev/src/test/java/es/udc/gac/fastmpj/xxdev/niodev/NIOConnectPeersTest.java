@@ -17,6 +17,7 @@ import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.ArrayList;
+import java.util.Arrays;
 import java.util.List;
 import java.util.concurrent.Semaphore;
 import java.util.concurrent.ThreadLocalRandom;
@@ -115,7 +116,7 @@ class NIOConnectPeersTest
             NIODevice.readLocks[i] = new Semaphore(1);
 
             if(i <= rank)
-                ports[i] = twoFreePorts();
+                ports[i] = twoFreePorts(ports);
         }
 
         NIODevice.myPort = ports[rank];
@@ -123,13 +124,17 @@ class NIOConnectPeersTest
 
     /*
      * Below the range of the ports that the system chooses, as those of a job: a client that tries again and again a port of that range ends up with the
-     * same one as its own port, and connects to itself.
+     * same one as its own port, and connects to itself. The ports are free again until somebody listens in them, so those of the other processes of the job
+     * (taken) could be chosen twice.
      */
-    private static int twoFreePorts()
+    private static int twoFreePorts(int[] taken)
     {
         while(true)
         {
             int port = ThreadLocalRandom.current().nextInt(10_000, 16_000) * 2;
+
+            if(Arrays.stream(taken).anyMatch(other -> other == port))
+                continue;
 
             try(ServerSocketChannel first = ServerSocketChannel.open(); ServerSocketChannel second = ServerSocketChannel.open())
             {
@@ -137,7 +142,7 @@ class NIOConnectPeersTest
                 second.bind(new InetSocketAddress(LOOPBACK, port + 1));
                 return port;
             }
-            catch(IOException taken)
+            catch(IOException inUse)
             {
                 /* Another pair */
             }
