@@ -26,11 +26,15 @@ Each pool is a single block of memory registered once.
 
 ### Memory of large messages
 
-A blocking send or receive of a message above the rendezvous threshold registers the Java array that holds it. IBVX keeps that registration in a cache (`IBVX_RCACHE=1`, the default), so the next operation on the same array finds it already registered. What was registered before a garbage collection is not used after it, because the virtual machine may have given that memory back to the system; it is released with the next large message. **Apart from that the cache has no limit**: a program that sends or receives large messages through many different arrays between two collections pins all of them, and it can run out of `memlock` (or of memory that may be pinned). The process then ends with `ibv_reg_mr: ... No se pudo asignar memoria` (the message of your system's language) and the job is aborted. The non-blocking operations are not affected: they use the pool of copies, which reuses its memory.
+A blocking send or receive of a message above the rendezvous threshold registers the Java array that holds it. IBVX keeps that registration in a cache (`IBVX_RCACHE=1`, the default), so the next operation on the same array finds it already registered. A registration leaves the cache:
+
+- **After a garbage collection**, because the virtual machine may have given that memory back to the system. It is released with the next large message that has to look for a registration.
+- **When the system does not let the process register more memory** (`memlock`). The registrations that were used least recently are released until there is room, and the message goes on. With `memlock` unlimited, as it usually is on the nodes of an HPC system, this never happens.
+- **When the cache reaches a limit of its own**, if you set one: `IBVX_RCACHE_LIMIT`, in MiB. By default there is none (0), because a program that uses more memory than the limit again and again has to register it again for each message.
+
+A registration that an operation is using is never released, so a message only fails with `ibv_reg_mr: Cannot allocate memory` (in the language of your system) if the limit of the system has no room for the pools of buffers and for the large messages that are under way at the same time. The non-blocking operations do not use the cache for the arrays: they use the pool of copies.
 
 With ZGC and Shenandoah, which move the objects and free their memory while the program runs, `ibvdev` does not use the cache: each blocking large message registers its memory and releases it, as with `IBVX_RCACHE=0`, and that makes these messages slower. The default collectors of Java (G1, and the serial one in small machines) and the parallel one use it.
-
-This only matters if `memlock` is not unlimited, which is rare on the nodes of an HPC system. If your program reaches it, set `IBVX_RCACHE=0`: every operation then registers its memory and releases it when it ends, so nothing accumulates, at the price of registering for each large message. Checked over soft-RoCE with 2 processes that exchange 100 blocking messages of 1 MiB, each in a different array, with `ulimit -l` at 64 MiB: it aborts with the cache and ends correctly with `IBVX_RCACHE=0`. The cost of `IBVX_RCACHE=0` has not been measured on InfiniBand hardware. A cache with a limit and eviction is planned for a later release.
 
 With `IBVX_PRINT_RDMA_DEVICE_INFO=1` every process prints the device, the inline size, the pools and the registered memory at start.
 

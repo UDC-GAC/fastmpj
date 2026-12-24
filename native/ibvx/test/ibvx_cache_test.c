@@ -1,7 +1,7 @@
 /*
  * Tests of the cache of registered memory (IBVBufferCache.h) without an RDMA device: the memory regions are made up, the cache only keeps their
  * addresses. What was registered before the owner of the memory said that it may have moved (IBV_MemoryMayHaveMoved) must not be found again, and
- * it must not be released while an operation uses it.
+ * it must not be released while an operation uses it. When there is no room for more, the one that was used least recently goes first.
  */
 #include <stdio.h>
 #include "ibvx.h"
@@ -14,11 +14,81 @@ static int failures = 0;
 static char memory[3][64];
 static struct ibv_mr region[4];
 
+#define MANY	5000
+
+/* What does not fit any more: the least recently used first, and never one that is in use */
+static void the_oldest_first(void)
+{
+	static struct ibv_mr mr[3];
+	IBVBufferCache cache;
+	int i;
+
+	CrearIBVBufferCache(&cache);
+	CHECK(IBVBufferCacheTakeIdle(&cache) == NULL, "an empty cache has nothing to give");
+
+	for(i = 0; i < 3; i++)
+	{
+		mr[i].addr = memory[i];
+		InsertarIBVBufferCache(&cache, memory[i], 64, &mr[i], IBVBufferCacheEpoch(), 0);
+	}
+
+	CHECK(cache.bytes == 3 * 64, "the memory that is registered");
+	CHECK(IBVBufferCacheTakeIdle(&cache) == NULL, "all are in use");
+
+	for(i = 0; i < 3; i++)
+		IBVBufferCacheRelease(&cache, &mr[i]);
+
+	/* The first one is used again: the second one is now the oldest */
+	IBVBufferCacheAcquire(&cache, memory[0], 64);
+	IBVBufferCacheRelease(&cache, &mr[0]);
+	IBVBufferCacheAcquire(&cache, memory[2], 64);
+	CHECK(IBVBufferCacheTakeIdle(&cache) == &mr[1], "the least recently used");
+	CHECK(IBVBufferCacheTakeIdle(&cache) == &mr[0], "then the next one, although the third one was registered later");
+	CHECK(IBVBufferCacheTakeIdle(&cache) == NULL && cache.bytes == 64, "and the one in use stays");
+	IBVBufferCacheRelease(&cache, &mr[2]);
+	CHECK(IBVBufferCacheTakeAny(&cache) == &mr[2] && IBVBufferCacheTakeAny(&cache) == NULL && cache.bytes == 0, "at the end all of them are given");
+}
+
+static void many(void)
+{
+	static struct ibv_mr mr[MANY];
+	static char large[MANY][16];
+	IBVBufferCache cache;
+	int i, found = 0, given = 0;
+
+	CrearIBVBufferCache(&cache);
+
+	for(i = 0; i < MANY; i++)
+	{
+		mr[i].addr = large[i];
+		InsertarIBVBufferCache(&cache, large[i], 16, &mr[i], IBVBufferCacheEpoch(), 0);
+		IBVBufferCacheRelease(&cache, &mr[i]);
+	}
+
+	for(i = MANY - 1; i >= 0; i--)
+	{
+		found += IBVBufferCacheAcquire(&cache, large[i], 16) == &mr[i];
+		IBVBufferCacheRelease(&cache, &mr[i]);
+	}
+
+	CHECK(found == MANY && cache.tamano == MANY, "each one is found among many");
+
+	for(i = MANY - 1; i >= 0; i--)
+		given += IBVBufferCacheTakeIdle(&cache) == &mr[i];
+
+	CHECK(given == MANY && IBVBufferCacheVacia(&cache), "and they leave in the order in which they were used");
+}
+
 int main(void)
 {
 	IBVBufferCache cache;
 	uint32_t epoch;
 
+	/* A region knows its memory */
+	region[0].addr = memory[0];
+	region[1].addr = memory[0];
+	region[2].addr = memory[2];
+	region[3].addr = memory[1];
 	CrearIBVBufferCache(&cache);
 	epoch = IBVBufferCacheEpoch();
 	CHECK(IBVBufferCacheAcquire(&cache, memory[0], 64) == NULL, "an empty cache has nothing");
@@ -60,8 +130,11 @@ int main(void)
 	CHECK(IBVBufferCacheRelease(&cache, &region[3]) == NULL, "not in use");
 	IBV_MemoryMayHaveMoved();
 	CHECK(IBVBufferCacheTakeOld(&cache) == NULL, "it is never old");
+	CHECK(IBVBufferCacheTakeIdle(&cache) == NULL && cache.bytes == 0, "it is not given to make room, nor counted");
 	CHECK(IBVBufferCacheAcquire(&cache, memory[1], 64) == &region[3], "and it is still found");
 	CHECK(RemoveIBVBufferCache(&cache, memory[1]) == &region[3] && IBVBufferCacheVacia(&cache), "until the library takes it out");
 
+	the_oldest_first();
+	many();
 	return failures == 0 ? 0 : 1;
 }

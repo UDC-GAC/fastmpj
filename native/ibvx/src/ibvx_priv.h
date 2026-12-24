@@ -85,6 +85,9 @@
 #define IBVX_BUFFERS_CONTROL_MIN	16
 #define IBVX_BUFFERS_CONTROL_MAX	65536
 #define IBVX_CONTROL_SLOT_SIZE		64
+#define IBVX_RCACHE_LIMIT_DEFAULT	0	/* MiB of the large messages that the cache may keep registered, 0 for no limit */
+#define IBVX_RCACHE_LIMIT_MIN		0
+#define IBVX_RCACHE_LIMIT_MAX		1048576
 #define IBVX_MEMORY_BUDGET_DEFAULT	256	/* MiB of registered memory of a process for the send pool and the reception pools */
 #define IBVX_MEMORY_BUDGET_MIN		1
 #define IBVX_MEMORY_BUDGET_MAX		1048576

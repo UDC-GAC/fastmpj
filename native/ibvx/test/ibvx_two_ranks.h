@@ -25,6 +25,9 @@
 static int failures = 0;
 static int me;
 
+/* What a test checks once IBV_Finalize has returned */
+static void (*after_finalize)(void) = NULL;
+
 #define CHECK(cond, what) do { if(!(cond)) { fprintf(stderr, "rank %d FAILED: %s\n", me, what); failures++; } else fprintf(stderr, "rank %d ok: %s\n", me, what); } while(0)
 
 static __attribute__((unused)) long now_ms(void)
@@ -73,6 +76,9 @@ static int run_rank(int rank, int nranks, const char *machines, void (*body)(voi
 
 	if(IBV_Finalize() == -1)
 		failures++;
+
+	if(after_finalize != NULL)
+		after_finalize();
 
 	return failures == 0 ? 0 : 1;
 }

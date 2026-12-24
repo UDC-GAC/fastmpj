@@ -104,6 +104,15 @@ target_link_libraries(ibvx_moved_test PRIVATE ibvx)
 add_test(NAME ibvx_moved_test COMMAND ibvx_moved_test)
 set_tests_properties(ibvx_moved_test PROPERTIES TIMEOUT 150 SKIP_RETURN_CODE 77 ENVIRONMENT "IBVX_HOME=${CMAKE_CURRENT_SOURCE_DIR}")
 
+# The functions of verbs that this program defines have to be found before those of libibverbs
+add_executable(ibvx_limit_test test/ibvx_limit_test.c)
+set_target_properties(ibvx_limit_test PROPERTIES ENABLE_EXPORTS ON)
+target_link_libraries(ibvx_limit_test PRIVATE ibvx ${CMAKE_DL_LIBS})
+add_test(NAME ibvx_limit_cache COMMAND ibvx_limit_test)
+set_tests_properties(ibvx_limit_cache PROPERTIES TIMEOUT 150 SKIP_RETURN_CODE 77 ENVIRONMENT "IBVX_HOME=${CMAKE_CURRENT_SOURCE_DIR};IBVX_RCACHE_LIMIT=8")
+add_test(NAME ibvx_limit_system COMMAND ibvx_limit_test system)
+set_tests_properties(ibvx_limit_system PROPERTIES TIMEOUT 150 SKIP_RETURN_CODE 77 ENVIRONMENT "IBVX_HOME=${CMAKE_CURRENT_SOURCE_DIR}")
+
 add_executable(ibvx_budget_test test/ibvx_budget_test.c)
 target_link_libraries(ibvx_budget_test PRIVATE ibvx)
 # Receive buffers per peer, with an eager threshold of 64 KiB (slots of 65544 bytes) and the send pool of 16 buffers (1 MiB): the budget decides

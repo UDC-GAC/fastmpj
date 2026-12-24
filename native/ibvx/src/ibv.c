@@ -513,6 +513,14 @@ int DestroyCQ(struct ibv_cq *cq)
 	return 0;
 }
 
+#define MR_ACCESS	(IBV_ACCESS_LOCAL_WRITE | IBV_ACCESS_REMOTE_READ | IBV_ACCESS_REMOTE_WRITE)
+
+/* RegisterMR without the message: the caller may be able to do something about it (errno says why) */
+struct ibv_mr* TryRegisterMR(struct ibv_pd *pd,void *address,uint32_t length)
+{
+	return ibv_reg_mr(pd,address,length,MR_ACCESS);
+}
+
 /***********************************************************************************
 * Function: RegisterMR
 * Input:
@@ -530,18 +538,16 @@ int DestroyCQ(struct ibv_cq *cq)
 struct ibv_mr* RegisterMR(struct ibv_pd *pd,void *address,uint32_t length)
 {
 	struct ibv_mr *mr = NULL;
-	int access = IBV_ACCESS_LOCAL_WRITE | IBV_ACCESS_REMOTE_READ | 
-			IBV_ACCESS_REMOTE_WRITE;
 
-	if((mr = ibv_reg_mr(pd,address,length,access)) == NULL)
+	if((mr = TryRegisterMR(pd,address,length)) == NULL)
 	{
-		fprintf(stderr,"RegisterMR(): Length: %u bytes, Flags: 0x%x : ",length,access);
+		fprintf(stderr,"RegisterMR(): Length: %u bytes, Flags: 0x%x : ",length,MR_ACCESS);
 		perror("ibv_reg_mr");
 		return NULL;
 	}
 
 	#ifdef DEBUG_IBV
-	fprintf(stderr,"RegisterMR(): Registered MR with: address=%p, length=%u bytes,lkey=0x%x, rkey=0x%x, flags=0x%x\n",mr->addr,(unsigned long)mr->length,mr->lkey,mr->rkey,access);
+	fprintf(stderr,"RegisterMR(): Registered MR with: address=%p, length=%u bytes,lkey=0x%x, rkey=0x%x, flags=0x%x\n",mr->addr,(unsigned long)mr->length,mr->lkey,mr->rkey,MR_ACCESS);
 	#endif
 
 	return mr;

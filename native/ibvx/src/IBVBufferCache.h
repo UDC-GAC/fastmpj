@@ -8,19 +8,27 @@
  * to the system and take it again at the same address, and the registration still points to the memory that was there before. The heap of Java does it
  * when it shrinks and grows. So the owner says when its memory may have moved (IBV_MemoryMayHaveMoved), which begins a new epoch, and what was registered
  * in an earlier one is not used again. An old registration is given back to the caller, to be released, as soon as no operation uses it.
+ *
+ * The entries are in a table by address, and in a list from the one that was used least recently to the last one, which is the order in which they leave if there is
+ * no room for more.
  */
+#define CACHE_ROWS_BITS	10
 typedef struct tBuffer {
    IBV_Buffer buffer;
    uint32_t epoch;	/* When the registration began */
    uint32_t uses;	/* Operations under way that use it */
    uint8_t own;		/* Memory of the library, which does not move: it is never old */
-   struct tBuffer *siguiente;
+   struct tBuffer *next;	/* The next one of its row of the table */
+   struct tBuffer *older;
+   struct tBuffer *newer;
 } Buffer;
 
 typedef struct tBufferCache {
-	Buffer *primero;
-	Buffer *ultimo;
+	Buffer *rows[1 << CACHE_ROWS_BITS];
+	Buffer *oldest;
+	Buffer *newest;
 	uint32_t tamano;
+	uint64_t bytes;		/* Registered memory, without the one of the library */
 } IBVBufferCache;
 
 void CrearIBVBufferCache(IBVBufferCache *lista);
@@ -34,8 +42,11 @@ struct ibv_mr* IBVBufferCacheAcquire(IBVBufferCache *lista,void *addr,uint32_t s
 struct ibv_mr* IBVBufferCacheRelease(IBVBufferCache *lista,struct ibv_mr *mr);
 /* Takes out an old registration that no operation uses and returns it (NULL if there is none): the caller owns the MR */
 struct ibv_mr* IBVBufferCacheTakeOld(IBVBufferCache *lista);
+/* The same with the registration that was used least recently, old or not, to make room. The memory of the library stays. */
+struct ibv_mr* IBVBufferCacheTakeIdle(IBVBufferCache *lista);
+/* The same with any registration, when there are no more operations, until the cache is empty */
+struct ibv_mr* IBVBufferCacheTakeAny(IBVBufferCache *lista);
 struct ibv_mr* RemoveIBVBufferCache(IBVBufferCache *lista,void *addr);
 int IBVBufferCacheVacia(IBVBufferCache *lista);
-int BorrarIBVBufferCache(IBVBufferCache *lista);
 
 #endif /* _IBVBUFFERCACHE_H */
