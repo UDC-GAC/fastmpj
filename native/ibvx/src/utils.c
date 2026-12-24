@@ -24,6 +24,7 @@ extern int buffers_recv_num;
 extern int buffers_recv_min;
 extern int buffers_recv_max;
 extern int memory_budget_mb;
+extern int rcache_limit_mb;
 extern int buffers_control_num;
 extern int max_nsend_wr;
 extern int max_nrecv_wr;
@@ -463,6 +464,21 @@ void checkEnvironment()
 	buffers_control_num = value;
 
 	value = -1;
+	env = getenv("IBVX_RCACHE_LIMIT");
+
+	if(env)
+		value = atoi(env);
+	else
+		value = rcache_limit_mb;
+
+	if(value < IBVX_RCACHE_LIMIT_MIN || value > IBVX_RCACHE_LIMIT_MAX)
+	{
+		fprintf(stderr,"Rank %u->Invalid IBVX_RCACHE_LIMIT specified: %d. It was changed to default value: %d\n",rank,value,IBVX_RCACHE_LIMIT_DEFAULT);
+		value = IBVX_RCACHE_LIMIT_DEFAULT;
+	}
+	rcache_limit_mb = value;
+
+	value = -1;
 	env = getenv("IBVX_MEMORY_BUDGET");
 
 	if(env)
@@ -590,6 +606,8 @@ int readConfigurationFile(const char *file)
 					buffers_recv_max = intValue;
 				else if(strcmp(line,"IBVX_BUFFERS_CONTROL")==0)
 					buffers_control_num = intValue;
+				else if(strcmp(line,"IBVX_RCACHE_LIMIT")==0)
+					rcache_limit_mb = intValue;
 				else if(strcmp(line,"IBVX_MEMORY_BUDGET")==0)
 					memory_budget_mb = intValue;
 				else if(strcmp(line,"IBVX_CONNECT_TIMEOUT")==0)
@@ -711,6 +729,7 @@ void printConfiguration()
 	        fprintf(stderr,"Rank %u->IBVX_BUFFERS_RECV: %d\n",rank,buffers_recv_num);
 	        fprintf(stderr,"Rank %u->IBVX_BUFFERS_RECV_MIN: %d\n",rank,buffers_recv_min);
 	        fprintf(stderr,"Rank %u->IBVX_BUFFERS_RECV_MAX: %d\n",rank,buffers_recv_max);
+	        fprintf(stderr,"Rank %u->IBVX_RCACHE_LIMIT: %d\n",rank,rcache_limit_mb);
 	        fprintf(stderr,"Rank %u->IBVX_MEMORY_BUDGET: %d\n",rank,memory_budget_mb);
 	        fprintf(stderr,"Rank %u->IBVX_BUFFERS_CONTROL: %d\n",rank,buffers_control_num);
 		fprintf(stderr,"Rank %u->IBVX_CONNECT_TIMEOUT: %d\n",rank,ibvx_connect_timeout);

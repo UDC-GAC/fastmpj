@@ -14,7 +14,7 @@ int readConfigurationFile(const char *file);
 char* ConvertNumber2InitMethod(int init);
 extern int ibvx_init;
 extern uint16_t rank;
-extern int buffers_send_num, buffers_recv_num, buffers_recv_min, buffers_recv_max, memory_budget_mb, buffers_control_num, rndv_threshold;
+extern int buffers_send_num, buffers_recv_num, buffers_recv_min, buffers_recv_max, memory_budget_mb, buffers_control_num, rndv_threshold, rcache_limit_mb;
 
 static int failures = 0;
 
@@ -44,6 +44,15 @@ static void computation(void)
 static void settings(void)
 {
 	CHECK(buffers_recv_num == 0 && buffers_recv_min == 8 && buffers_recv_max == 128 && memory_budget_mb == 256, "the defaults: automatic, 8 to 128 buffers, 256 MB");
+
+	CHECK(rcache_limit_mb == 0, "the cache of registered memory has no limit by default");
+	setenv("IBVX_RCACHE_LIMIT", "32", 1);
+	checkEnvironment();
+	CHECK(rcache_limit_mb == 32, "a valid limit is taken");
+	setenv("IBVX_RCACHE_LIMIT", "-1", 1);
+	checkEnvironment();
+	CHECK(rcache_limit_mb == 0, "a negative limit goes back to the default");
+	unsetenv("IBVX_RCACHE_LIMIT");
 
 	setenv("IBVX_MEMORY_BUDGET", "64", 1);
 	setenv("IBVX_BUFFERS_RECV_MIN", "16", 1);

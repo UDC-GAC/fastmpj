@@ -4,6 +4,7 @@
 #include "ibvx.h"
 #include "rdma_cm.h"
 #include "IBVBufferPool.h"
+#include <errno.h>
 #include "IBVBufferCache.h"
 #include "IBVRequestList.h"
 #include "utils.h"
@@ -46,6 +47,7 @@ IBVRequestList requestRecvList;		/* Pending reception request list */
 IBVBufferCache RDMACache;		/* Cache of registered buffers */
 int ibvx_connect_timeout = IBVX_CONNECT_TIMEOUT_DEFAULT;	/* Seconds to wait in IBV_Init for a TCP connection, or for all those of RDMA_CM */
 int ibvx_rcache = 1;		/* Activate the cache of registered buffers */
+int rcache_limit_mb = IBVX_RCACHE_LIMIT_DEFAULT;	/* Registered memory that the cache may keep (MiB), 0 for no limit */
 PoolBuffers poolEnvio;			/* Pool of pre-pinned fixed size buffers for sending in Eager protocol */
 PoolBuffers poolControl;		/* Pool of small pre-pinned buffers for control messages, if the device cannot send them inline */
 int buffers_control_num = IBVX_BUFFERS_CONTROL_DEFAULT;	/* Size of that pool (0: none) */
@@ -286,6 +288,7 @@ int IBV_Init(int *argc, char **argv)
 int IBV_Finalize()
 {
 	int i;
+	struct ibv_mr *mr;
 
 	#ifdef DEBUG
 	fprintf(stderr,"Rank %u->IBV_Finalize(): started\n",rank);
@@ -319,8 +322,9 @@ int IBV_Finalize()
 
         freeCopyPool();
 
-        if(BorrarIBVBufferCache(&RDMACache)==-1)
-                return -1;
+	while((mr=IBVBufferCacheTakeAny(&RDMACache)) != NULL)
+		if(DeregisterMR(mr) == -1)
+			return -1;
 
         if(DestroyCQ(cq)==-1)
                 return -1;
@@ -1057,6 +1061,25 @@ static void releaseCopyBuffer(CopyBuffer *buf)
 	free(buf);
 }
 
+/* Releases the registration of the cache that was used least recently, if there is one that no operation uses. Returns 1 if it did, 0 if there is none. */
+static int makeRoom(void)
+{
+	struct ibv_mr *mr = IBVBufferCacheTakeIdle(&RDMACache);
+
+	return mr != NULL && DeregisterMR(mr) == 0;
+}
+
+/* The system limits the memory that a process may have registered: the cache gives its own back before it is an error */
+static struct ibv_mr* registerMakingRoom(void *addr,uint32_t length)
+{
+	struct ibv_mr *mr;
+
+	while((mr=TryRegisterMR(pd,addr,length)) == NULL && errno == ENOMEM && makeRoom())
+		;
+
+	return mr != NULL ? mr : RegisterMR(pd,addr,length);
+}
+
 void* IBV_GetCopyBuffer(uint32_t size)
 {
 	uint32_t cls = copyBufferClass(size);
@@ -1081,7 +1104,7 @@ void* IBV_GetCopyBuffer(uint32_t size)
 		return NULL;
 	}
 
-	if((buf->mr = RegisterMR(pd,buf->addr,cls)) == NULL)
+	if((buf->mr = registerMakingRoom(buf->addr,cls)) == NULL)
 	{
 		free(buf->addr);
 		free(buf);
@@ -1155,7 +1178,10 @@ static struct ibv_mr* messageMR(void *addr,uint32_t size,uint32_t room)
 	if((mr=IBVBufferCacheAcquire(&RDMACache,addr,size)) != NULL)
 		return mr;
 
-	if((mr=RegisterMR(pd,addr,room)) == NULL)
+	while(rcache_limit_mb != 0 && RDMACache.bytes + room > (uint64_t)rcache_limit_mb << 20 && makeRoom())
+		;
+
+	if((mr=registerMakingRoom(addr,room)) == NULL)
 		return NULL;
 
 	if(InsertarIBVBufferCache(&RDMACache,addr,room,mr,epoch,0) == -1)

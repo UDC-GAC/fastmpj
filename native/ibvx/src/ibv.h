@@ -92,6 +92,7 @@ int DestroyPD(struct ibv_pd *pd);
 struct ibv_cq* CreateCQ(struct ibv_context *contexto,int numCQE);
 int ResizeCQ(struct ibv_cq *cq,int numCQE);
 int DestroyCQ(struct ibv_cq *cq);
+struct ibv_mr* TryRegisterMR(struct ibv_pd *pd,void *address,uint32_t length);
 struct ibv_mr* RegisterMR(struct ibv_pd *pd,void *address,uint32_t length);
 int DeregisterMR(struct ibv_mr *mr);
 void ConfigureQP_RC(struct ibv_qp_init_attr *qp_attr, struct ibv_pd *pd, struct ibv_cq *sendCQ, struct ibv_cq *recvCQ);
