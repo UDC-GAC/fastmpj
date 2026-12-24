@@ -52,7 +52,7 @@ final class RecordingDevice extends Device
         @Override
         public Status itest()
         {
-            return null;
+            return iwait();
         }
 
         @Override

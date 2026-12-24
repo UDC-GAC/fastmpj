@@ -115,18 +115,6 @@ class MPIUtil
     }
 
     /**
-     * Create a temporary buffer for intermediate operations.
-     *
-     * @param datatype data type of each item in temporary buffer
-     * @param count number of items in temporary buffer
-     * @return temporary buffer
-     */
-    static Object createTemporaryBuffer(Datatype datatype, int count)
-    {
-        return datatype.createArray(count);
-    }
-
-    /**
      * Access to properties in configuration file. If an exception occurs, it
      * returns a default value.
      *
