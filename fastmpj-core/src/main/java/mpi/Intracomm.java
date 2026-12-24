@@ -52,6 +52,9 @@ public class Intracomm extends Comm
      */
     private static boolean SELECT_AUTO = true;
 
+    /** The temporary arrays of the algorithms. The ones that wait to be used again take 64 MiB at most, as the copies of the messages in ibvx. */
+    private static final ScratchArrays SCRATCH = new ScratchArrays(64L << 20);
+
     /**
      * MST-algorithm for broadcast
      */
@@ -556,7 +559,7 @@ public class Intracomm extends Comm
 
         for(int rank=0; rank<size; rank++)
         {
-            Object contribution = MPIUtil.createTemporaryBuffer(datatype,count);
+            Object contribution = SCRATCH.take(datatype,count);
 
             if(rank == me)
                 System.arraycopy(sendbuf,sendoffset,contribution,0,count*datatype.Size());
@@ -565,34 +568,41 @@ public class Intracomm extends Comm
 
             /* perform computes inout = in op inout, with the contributions of the lower ranks as in */
             if(accumulated != null)
+            {
                 op.perform(accumulated,0,contribution,0,count,datatype);
+                SCRATCH.give(accumulated);
+            }
 
             accumulated = contribution;
         }
 
         System.arraycopy(accumulated,0,recvbuf,recvoffset,count*datatype.Size());
+        SCRATCH.give(accumulated);
     }
 
     /* The scan of an operation that is not commutative: each process combines the result of the previous one with its own contribution and passes it on */
     private void orderedScan(Object sendbuf, int sendoffset, Object recvbuf, int recvoffset, int count,
             Datatype datatype, Op op, int me, int size) throws MPIException
     {
-        Object result = MPIUtil.createTemporaryBuffer(datatype,count);
+        Object result = SCRATCH.take(datatype,count);
 
         System.arraycopy(sendbuf,sendoffset,result,0,count*datatype.Size());
 
         if(me > 0)
         {
-            Object before = MPIUtil.createTemporaryBuffer(datatype,count);
+            Object before = SCRATCH.take(datatype,count);
 
             recv(before,0,count,datatype,me-1,SCAN_TAG,contextColls);
             op.perform(before,0,result,0,count,datatype);
+            SCRATCH.give(before);
         }
 
         System.arraycopy(result,0,recvbuf,recvoffset,count*datatype.Size());
 
         if(me < size-1)
             send(result,0,count,datatype,me+1,SCAN_TAG,contextColls);
+
+        SCRATCH.give(result);
     }
 
     /* The reduce-scatter of an operation that is not commutative: an ordered reduce to rank 0, which then sends to each process its block */
@@ -600,7 +610,7 @@ public class Intracomm extends Comm
             Datatype datatype, Op op, int me, int size) throws MPIException
     {
         int total = MPIUtil.counts(0,size-1,recvcounts);
-        Object whole = MPIUtil.createTemporaryBuffer(datatype,total);
+        Object whole = SCRATCH.take(datatype,total);
 
         orderedReduce(sendbuf,sendoffset,whole,0,total,datatype,op,0,me,size);
 
@@ -613,6 +623,8 @@ public class Intracomm extends Comm
         }
         else
             recv(recvbuf,recvoffset,recvcounts[me],datatype,0,REDUCE_SCATTER_TAG,contextColls);
+
+        SCRATCH.give(whole);
     }
 
     /* True if the blocks of a collective with a count per process start at 0 and follow one another with no gaps, in the order of the ranks */
@@ -1031,7 +1043,7 @@ public class Intracomm extends Comm
         {
             sendcount=chunk;
             recvcount = chunk;
-            Object tmpbuf = MPIUtil.createTemporaryBuffer(datatype,recvcount);
+            Object tmpbuf = SCRATCH.take(datatype,recvcount);
             MSTScatter(buf,offset,sendcount,datatype,tmpbuf,0,recvcount,datatype,root,0, size-1,me,size);
 
             if(size != Integer.highestOneBit(size))
@@ -1042,6 +1054,8 @@ public class Intracomm extends Comm
             {
                 this.nbBDEAllgather(tmpbuf, 0, chunk, datatype, buf, offset, chunk, datatype, 0, size-1, me);
             }
+
+            SCRATCH.give(tmpbuf);
         }
         else
         {
@@ -1056,7 +1070,7 @@ public class Intracomm extends Comm
                 if(i>0) displs[i] = displs[i-1]+sendcounts[i-1];
             }
 
-            Object tmpbuf = MPIUtil.createTemporaryBuffer(datatype,sendcounts[me]);
+            Object tmpbuf = SCRATCH.take(datatype,sendcounts[me]);
             MSTScatterv(buf, offset, sendcounts, displs, datatype, tmpbuf, 0, sendcounts[me], datatype, root, 0, size-1, me,size);
 
             if(size != Integer.highestOneBit(size))
@@ -1067,6 +1081,8 @@ public class Intracomm extends Comm
             {
                 this.nbBDEAllgatherv(tmpbuf, 0, sendcounts[me], datatype, buf, offset, sendcounts, displs, datatype, 0, size-1, me);
             }
+
+            SCRATCH.give(tmpbuf);
         }
     }
 
@@ -1328,8 +1344,9 @@ public class Intracomm extends Comm
         }
         else
         {
-            Object tmpbuf = MPIUtil.createTemporaryBuffer(sendtype,sendcount*size);
+            Object tmpbuf = SCRATCH.take(sendtype,sendcount*size);
             MSTGather2(sendbuf,sendoffset,sendcount,sendtype,tmpbuf,0,recvcount,recvtype,root,left,right,me);
+            SCRATCH.give(tmpbuf);
         }
     }
 
@@ -1594,7 +1611,7 @@ public class Intracomm extends Comm
         if(!isPacked(recvcounts, displs))
         {
             int[] packed = packedDispls(recvcounts);
-            Object tmpbuf = MPIUtil.createTemporaryBuffer(recvtype,MPIUtil.counts(0,size-1,recvcounts));
+            Object tmpbuf = SCRATCH.take(recvtype,MPIUtil.counts(0,size-1,recvcounts));
 
             MSTGatherv(sendbuf,sendoffset,sendcount,sendtype,tmpbuf,0,recvcounts,packed,recvtype,root,left,right,me,size);
 
@@ -1602,6 +1619,7 @@ public class Intracomm extends Comm
                 for(int rank=0; rank<size; rank++)
                     System.arraycopy(tmpbuf,packed[rank],recvbuf,recvoffset+displs[rank],recvcounts[rank]*recvtype.Size());
 
+            SCRATCH.give(tmpbuf);
             return;
         }
 
@@ -1614,8 +1632,9 @@ public class Intracomm extends Comm
                 }
                 else
                 {
-                        Object tmpbuf = MPIUtil.createTemporaryBuffer(sendtype,MPIUtil.counts(0,size-1,recvcounts));//counts goes to <=size-1
+                        Object tmpbuf = SCRATCH.take(sendtype,MPIUtil.counts(0,size-1,recvcounts));//counts goes to <=size-1
                         MSTGatherv2(sendbuf,sendoffset,sendcount,sendtype,tmpbuf,0,recvcounts,displs,recvtype,root,left,right,me);
+                        SCRATCH.give(tmpbuf);
                 }
         }
 
@@ -1797,8 +1816,9 @@ public class Intracomm extends Comm
         }
         else
         {
-            Object tmpbuf = MPIUtil.createTemporaryBuffer(recvtype,recvcount*size);
+            Object tmpbuf = SCRATCH.take(recvtype,recvcount*size);
             MSTScatter2(tmpbuf,0,sendcount,sendtype,recvbuf,recvoffset,recvcount,recvtype,root,left,right,me);
+            SCRATCH.give(tmpbuf);
         }
     }
 
@@ -1990,7 +2010,7 @@ public class Intracomm extends Comm
 
             if(me==root)
             {
-                source = MPIUtil.createTemporaryBuffer(sendtype,MPIUtil.counts(0,size-1,sendcounts));
+                source = SCRATCH.take(sendtype,MPIUtil.counts(0,size-1,sendcounts));
                 sourceOffset = 0;
 
                 for(int rank=0; rank<size; rank++)
@@ -1998,6 +2018,9 @@ public class Intracomm extends Comm
             }
 
             MSTScatterv(source,sourceOffset,sendcounts,packed,sendtype,recvbuf,recvoffset,recvcount,recvtype,root,left,right,me,size);
+
+            if(me==root)
+                SCRATCH.give(source);
 
             return;
         }
@@ -2011,8 +2034,9 @@ public class Intracomm extends Comm
                 }
                 else
                 {
-                        Object tmpbuf = MPIUtil.createTemporaryBuffer(recvtype,MPIUtil.counts(0,size-1,sendcounts));//counts goes to <=size-1
+                        Object tmpbuf = SCRATCH.take(recvtype,MPIUtil.counts(0,size-1,sendcounts));//counts goes to <=size-1
                         MSTScatterv2(tmpbuf,0,sendcounts,displs,sendtype,recvbuf,recvoffset,recvcount,recvtype,root,left,right,me);
+                        SCRATCH.give(tmpbuf);
                 }
     }
 
@@ -2467,13 +2491,14 @@ public class Intracomm extends Comm
         if(!isPacked(recvcounts, displs))
         {
             int[] packed = packedDispls(recvcounts);
-            Object tmpbuf = MPIUtil.createTemporaryBuffer(recvtype,MPIUtil.counts(0,size-1,recvcounts));
+            Object tmpbuf = SCRATCH.take(recvtype,MPIUtil.counts(0,size-1,recvcounts));
 
             Allgatherv(sendbuf,sendoffset,sendcount,sendtype,tmpbuf,0,recvcounts,packed,recvtype);
 
             for(int rank=0; rank<size; rank++)
                 System.arraycopy(tmpbuf,packed[rank],recvbuf,recvoffset+displs[rank],recvcounts[rank]*recvtype.Size());
 
+            SCRATCH.give(tmpbuf);
             return;
         }
 
@@ -2806,7 +2831,7 @@ public class Intracomm extends Comm
         else
             pof2 = 0;
 
-        tmp_buf = sendtype.createArray(total_count);
+        tmp_buf = SCRATCH.take(sendtype,total_count);
 
         int position = 0;
 
@@ -2879,6 +2904,8 @@ public class Intracomm extends Comm
             System.arraycopy(tmp_buf, position, recvbuf, recvoffset+displs[j], recvcounts[j]*recvtype.Size());
             position += recvcounts[j];
         }
+
+        SCRATCH.give(tmp_buf);
     }
     /* END ALLGATHERV */
 
@@ -3519,7 +3546,7 @@ public class Intracomm extends Comm
         else
         {
             System.arraycopy(sendbuf, sendoffset, recvbuf, recvoffset, count*datatype.Size());
-            Object tmpbuf = MPIUtil.createTemporaryBuffer(datatype,count);
+            Object tmpbuf = SCRATCH.take(datatype,count);
 
             for (int i = 0; i < size; i++)
             {
@@ -3529,6 +3556,8 @@ public class Intracomm extends Comm
                 recv(tmpbuf, 0, count, datatype, i, REDUCE_TAG, contextColls);
                 op.perform(tmpbuf, 0, recvbuf, recvoffset, count, datatype);
             }
+
+            SCRATCH.give(tmpbuf);
         }
     }
 
@@ -3544,8 +3573,9 @@ public class Intracomm extends Comm
             MSTReduce2(sendbuf,sendoffset,recvbuf,recvoffset,count,datatype,op,root,0,size-1,me);
         else
         {
-            Object tmpbuf = MPIUtil.createTemporaryBuffer(datatype,count);
+            Object tmpbuf = SCRATCH.take(datatype,count);
             MSTReduce2(sendbuf,sendoffset,tmpbuf,0,count,datatype,op,root,0,size-1,me);
+            SCRATCH.give(tmpbuf);
         }
             }
 
@@ -3585,9 +3615,10 @@ public class Intracomm extends Comm
             send(recvbuf,recvoffset,count,datatype,root,REDUCE_TAG,contextColls);
         if (me == root)
         {
-            Object tmpbuf = MPIUtil.createTemporaryBuffer(datatype, count);
+            Object tmpbuf = SCRATCH.take(datatype, count);
             recv(tmpbuf,0,count,datatype,srce,REDUCE_TAG,contextColls);
             op.perform(tmpbuf, 0, recvbuf, recvoffset, count, datatype);
+            SCRATCH.give(tmpbuf);
         }
     }
 
@@ -3605,7 +3636,7 @@ public class Intracomm extends Comm
         else
         {
             System.arraycopy(sendbuf, sendoffset, recvbuf, recvoffset, count*datatype.Size());
-            Object tmpbuf = MPIUtil.createTemporaryBuffer(datatype,count);
+            Object tmpbuf = SCRATCH.take(datatype,count);
 
             for (int i = 0; i < size; i++)
             {
@@ -3615,6 +3646,8 @@ public class Intracomm extends Comm
                 recv(tmpbuf, 0, count, datatype, i, REDUCE_TAG, contextColls);
                 op.perform(tmpbuf, 0 , recvbuf, recvoffset, count, datatype);
             }
+
+            SCRATCH.give(tmpbuf);
         }
 
         if (me != root)
@@ -3688,15 +3721,17 @@ public class Intracomm extends Comm
 
         if (option == B_BDE_ALLREDUCE)
         {
-            Object tmpbuf = MPIUtil.createTemporaryBuffer(datatype,count);
+            Object tmpbuf = SCRATCH.take(datatype,count);
             System.arraycopy(sendbuf,sendoffset,recvbuf,recvoffset,count*datatype.Size());
             bBDEAllreduce(sendbuf,sendoffset,recvbuf,recvoffset,count,datatype,op,0,size-1,me,tmpbuf);
+            SCRATCH.give(tmpbuf);
         }
         else if (option == NB_BDE_ALLREDUCE)
         {
-            Object tmpbuf = MPIUtil.createTemporaryBuffer(datatype,count);
+            Object tmpbuf = SCRATCH.take(datatype,count);
             System.arraycopy(sendbuf,sendoffset,recvbuf,recvoffset,count*datatype.Size());
             nbBDEAllreduce(sendbuf,sendoffset,recvbuf,recvoffset,count,datatype,op,0,size-1,me,tmpbuf);
+            SCRATCH.give(tmpbuf);
         }
         else if (option == DUPLEX_ALLREDUCE)
         {
@@ -3803,7 +3838,7 @@ public class Intracomm extends Comm
             Datatype datatype, Op op, int me, int size) throws MPIException
     {
         Request req[] = new Request[size];
-        Object tmpbuf = MPIUtil.createTemporaryBuffer(datatype, count);
+        Object tmpbuf = SCRATCH.take(datatype, count);
 
         for (int i = 0; i < req.length; i++)
         {
@@ -3825,6 +3860,8 @@ public class Intracomm extends Comm
             if (i != me)
                 req[i].Wait();
         }
+
+        SCRATCH.give(tmpbuf);
     }
 
     /**
@@ -3836,7 +3873,7 @@ public class Intracomm extends Comm
     {
         int mask = 0x1, dst;
         Request recvRequest;
-        Object tmpbuf = MPIUtil.createTemporaryBuffer(datatype, count);
+        Object tmpbuf = SCRATCH.take(datatype, count);
 
         while(mask < size)
         {
@@ -3853,6 +3890,8 @@ public class Intracomm extends Comm
             op.perform(tmpbuf, 0, recvbuf, recvoffset, count, datatype);
             mask <<= 1;
         }
+
+        SCRATCH.give(tmpbuf);
     }
     /* END ALLREDUCE */
 
@@ -3935,7 +3974,7 @@ public class Intracomm extends Comm
          * the process at its start; the receive buffer only has to have room for that block, and nothing else of it changes
          */
         int total = MPIUtil.counts(0,size-1,recvcounts);
-        Object work = MPIUtil.createTemporaryBuffer(datatype,total);
+        Object work = SCRATCH.take(datatype,total);
 
         CollectiveLog.selected(REDUCE_SCATTER_TAG,option,me,size,selectionCount);
 
@@ -3965,6 +4004,7 @@ public class Intracomm extends Comm
             DuplexReduceScatter(sendbuf,sendoffset,work,0,recvcounts,datatype,op,me,size);
 
         System.arraycopy(work,0,recvbuf,recvoffset,recvcounts[me]*datatype.Size());
+        SCRATCH.give(work);
     }
 
     /**
@@ -3992,31 +4032,41 @@ public class Intracomm extends Comm
             int count = MPIUtil.counts(left,mid,recvcounts);
             int offset = MPIUtil.offset(recvoffset,left,recvcounts,datatype.Size());
 
-            Object tmpbuf = MPIUtil.createTemporaryBuffer(datatype,count+offset);
-            recv(tmpbuf,offset,count,datatype,partner,REDUCE_SCATTER_TAG,contextColls);
+            Object tmpbuf = SCRATCH.take(datatype,count);
+            recv(tmpbuf,0,count,datatype,partner,REDUCE_SCATTER_TAG,contextColls);
 
             //operation
+            int position = 0;
+
             for (int i=left; i<(mid+1); i++)
             {
-                op.perform(tmpbuf, offset, recvbuf, offset, recvcounts[i], datatype);
+                op.perform(tmpbuf, position, recvbuf, offset, recvcounts[i], datatype);
                 offset +=recvcounts[i]*datatype.Size();
+                position +=recvcounts[i]*datatype.Size();
             }
+
+            SCRATCH.give(tmpbuf);
         }
         else
         {
             int count = MPIUtil.counts(mid+1,right,recvcounts);
             int offset = MPIUtil.offset(recvoffset,mid+1,recvcounts,datatype.Size());
 
-            Object tmpbuf = MPIUtil.createTemporaryBuffer(datatype,count+offset);
-            recv(tmpbuf,offset,count,datatype,partner,REDUCE_SCATTER_TAG,contextColls);
+            Object tmpbuf = SCRATCH.take(datatype,count);
+            recv(tmpbuf,0,count,datatype,partner,REDUCE_SCATTER_TAG,contextColls);
             send(recvbuf,MPIUtil.offset(recvoffset,left,recvcounts,datatype.Size()),MPIUtil.counts(left,mid,recvcounts),datatype,partner,REDUCE_SCATTER_TAG,contextColls);
 
             //operation
+            int position = 0;
+
             for (int i=mid+1; i<(right+1); i++)
             {
-                op.perform(tmpbuf, offset, recvbuf, offset, recvcounts[i], datatype);
+                op.perform(tmpbuf, position, recvbuf, offset, recvcounts[i], datatype);
                 offset +=recvcounts[i]*datatype.Size();
+                position +=recvcounts[i]*datatype.Size();
             }
+
+            SCRATCH.give(tmpbuf);
         }
 
         if (me<=mid)
@@ -4052,15 +4102,20 @@ public class Intracomm extends Comm
             int count = MPIUtil.counts(left,mid,recvcounts);
             int offset = MPIUtil.offset(recvoffset,left,recvcounts,datatype.Size());
 
-            tmpbuf = MPIUtil.createTemporaryBuffer(datatype,count+offset);
-            recv(tmpbuf,offset,count,datatype,partner,REDUCE_SCATTER_TAG,contextColls);
+            tmpbuf = SCRATCH.take(datatype,count);
+            recv(tmpbuf,0,count,datatype,partner,REDUCE_SCATTER_TAG,contextColls);
 
             //operation
+            int position = 0;
+
             for (int i=left; i<(mid+1); i++)
             {
-                op.perform(tmpbuf, offset, recvbuf, offset, recvcounts[i], datatype);
+                op.perform(tmpbuf, position, recvbuf, offset, recvcounts[i], datatype);
                 offset +=recvcounts[i]*datatype.Size();
+                position +=recvcounts[i]*datatype.Size();
             }
+
+            SCRATCH.give(tmpbuf);
             req.Wait();
         }
         else
@@ -4068,16 +4123,21 @@ public class Intracomm extends Comm
             int count = MPIUtil.counts(mid+1,right,recvcounts);
             int offset = MPIUtil.offset(recvoffset,mid+1,recvcounts,datatype.Size());
 
-            tmpbuf = MPIUtil.createTemporaryBuffer(datatype,count+offset);
+            tmpbuf = SCRATCH.take(datatype,count);
             req = isend(recvbuf,MPIUtil.offset(recvoffset,left,recvcounts,datatype.Size()),MPIUtil.counts(left,mid,recvcounts),datatype,partner,REDUCE_SCATTER_TAG,contextColls);
-            recv(tmpbuf,offset,count,datatype,partner,REDUCE_SCATTER_TAG,contextColls);
+            recv(tmpbuf,0,count,datatype,partner,REDUCE_SCATTER_TAG,contextColls);
 
             //operation
+            int position = 0;
+
             for (int i=mid+1; i<(right+1); i++)
             {
-                op.perform(tmpbuf, offset, recvbuf, offset, recvcounts[i], datatype);
+                op.perform(tmpbuf, position, recvbuf, offset, recvcounts[i], datatype);
                 offset +=recvcounts[i]*datatype.Size();
+                position +=recvcounts[i]*datatype.Size();
             }
+
+            SCRATCH.give(tmpbuf);
             req.Wait();
         }
         if (me<=mid)
@@ -4116,7 +4176,7 @@ public class Intracomm extends Comm
         {
             int following = (curi + 1) % size;
 
-            tmpbuf = MPIUtil.createTemporaryBuffer(datatype,recvcounts[following]);
+            tmpbuf = SCRATCH.take(datatype,recvcounts[following]);
             Request receive = irecv(tmpbuf,0,recvcounts[following],datatype,next,REDUCE_SCATTER_TAG,contextColls);
 
             send(recvbuf,MPIUtil.offset(recvoffset,curi,recvcounts,datatype.Size()),recvcounts[curi],datatype,prev,REDUCE_SCATTER_TAG,contextColls);
@@ -4125,6 +4185,7 @@ public class Intracomm extends Comm
 
             //operation
             op.perform(tmpbuf, 0, recvbuf, MPIUtil.offset(recvoffset,curi,recvcounts,datatype.Size()), recvcounts[curi], datatype);
+            SCRATCH.give(tmpbuf);
         }
         System.arraycopy(recvbuf, MPIUtil.offset(recvoffset,me,recvcounts,datatype.Size()), recvbuf, recvoffset, recvcounts[me]*datatype.Size());
     }
@@ -4156,11 +4217,12 @@ public class Intracomm extends Comm
             if(curi==size)
                 curi = 0;
 
-            tmpbuf = MPIUtil.createTemporaryBuffer(datatype,recvcounts[curi]);
+            tmpbuf = SCRATCH.take(datatype,recvcounts[curi]);
             recv(tmpbuf,0,recvcounts[curi],datatype,next,REDUCE_SCATTER_TAG,contextColls);
 
             //operation
             op.perform(tmpbuf, 0, recvbuf, MPIUtil.offset(recvoffset,curi,recvcounts,datatype.Size()), recvcounts[curi], datatype);
+            SCRATCH.give(tmpbuf);
             req.Wait();
         }
         System.arraycopy(recvbuf, MPIUtil.offset(recvoffset,me,recvcounts,datatype.Size()), recvbuf, recvoffset, recvcounts[me]*datatype.Size());
@@ -4282,9 +4344,10 @@ public class Intracomm extends Comm
     {
         if (me>0)
         {
-            Object tmpbuf = MPIUtil.createTemporaryBuffer(datatype,count);
+            Object tmpbuf = SCRATCH.take(datatype,count);
             recv(tmpbuf,0,count,datatype,me-1,SCAN_TAG,contextColls);
             op.perform(tmpbuf, 0, recvbuf, recvoffset, count, datatype);
+            SCRATCH.give(tmpbuf);
         }
 
         if (me<(size-1))
@@ -4298,7 +4361,7 @@ public class Intracomm extends Comm
             Object recvbuf, int recvoffset, int count,
             Datatype datatype, Op op, int me, int size) throws MPIException
     {
-        Object tmpbuf = MPIUtil.createTemporaryBuffer(datatype,count);
+        Object tmpbuf = SCRATCH.take(datatype,count);
         Request req[] = new Request[size];
 
         for (int i = (size - 1); i > me; i--)
@@ -4309,6 +4372,8 @@ public class Intracomm extends Comm
             recv(tmpbuf, 0, count, datatype, i, SCAN_TAG, contextColls);
             op.perform(tmpbuf, 0, recvbuf, recvoffset, count, datatype);
         }
+
+        SCRATCH.give(tmpbuf);
 
         for (int i = (size - 1); i > me; i--)
             req[i].Wait();
