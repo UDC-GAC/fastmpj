@@ -3,6 +3,9 @@
 
 #include <stdio.h>
 #include <netdb.h>
+#include <errno.h>
+#include <fcntl.h>
+#include <poll.h>
 #include <rdma/rdma_cma.h>
 #include "ibvx_priv.h"
 #include "ibv.h"
@@ -18,7 +21,8 @@ void RDMA_CM_DestroyChannel(struct rdma_event_channel *rdma_channel);
 int RDMA_CM_CreateSocket(struct rdma_event_channel *rdma_channel, struct rdma_cm_id **socket);
 int RDMA_CM_DestroySocket(struct rdma_cm_id *socket);
 int RDMA_CM_ListenOnSocket(struct rdma_cm_id *socket, int port, int queue);
-int RDMA_CM_GetEvent(struct rdma_event_channel* rdma_channel, struct rdma_cm_event **event);
+/* Waits timeout_ms milliseconds at most. Returns 0 with an event, 1 if there is none (it may return before that time) and -1 if it fails */
+int RDMA_CM_GetEvent(struct rdma_event_channel* rdma_channel, struct rdma_cm_event **event, int timeout_ms);
 int RDMA_CM_AckEvent(struct rdma_cm_event *event);
 const char* RDMA_CM_GetEventString(enum rdma_cm_event_type event);
 struct ibv_qp* RDMA_CM_CreateQP(struct rdma_cm_id *socket, struct ibv_pd *pd, struct ibv_cq *sendCQ, struct ibv_cq *recvCQ);
