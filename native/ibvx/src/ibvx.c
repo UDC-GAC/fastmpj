@@ -1088,7 +1088,7 @@ void* IBV_GetCopyBuffer(uint32_t size)
 		return NULL;
 	}
 
-	if(ibvx_rcache == 1 && InsertarIBVBufferCache(&RDMACache,buf->addr,cls,buf->mr) == NULL)
+	if(ibvx_rcache == 1 && InsertarIBVBufferCache(&RDMACache,buf->addr,cls,buf->mr,IBVBufferCacheEpoch(),1) == -1)
 	{
 		DeregisterMR(buf->mr);
 		free(buf->addr);
@@ -1128,6 +1128,51 @@ void IBV_PutCopyBuffer(void *addr)
 			return;
 		}
 	}
+}
+
+/*
+* The registration of the memory of a message that goes with rendezvous, for one operation, which gives it back with releaseMessageMR. With the cache it may be
+* one of an earlier message that has at least size bytes, and a new one has room bytes. Without the cache it is a new one, of this operation only.
+*/
+static struct ibv_mr* messageMR(void *addr,uint32_t size,uint32_t room)
+{
+	static uint32_t cleaned = 0;	/* The epoch when the old registrations were released for the last time */
+	uint32_t epoch = IBVBufferCacheEpoch();
+	struct ibv_mr *mr;
+
+	if(ibvx_rcache == 0)
+		return RegisterMR(pd,addr,room);
+
+	if(epoch != cleaned)
+	{
+		while((mr=IBVBufferCacheTakeOld(&RDMACache)) != NULL)
+			if(DeregisterMR(mr) == -1)
+				return NULL;
+
+		cleaned=epoch;
+	}
+
+	if((mr=IBVBufferCacheAcquire(&RDMACache,addr,size)) != NULL)
+		return mr;
+
+	if((mr=RegisterMR(pd,addr,room)) == NULL)
+		return NULL;
+
+	if(InsertarIBVBufferCache(&RDMACache,addr,room,mr,epoch,0) == -1)
+	{
+		DeregisterMR(mr);
+		return NULL;
+	}
+
+	return mr;
+}
+
+static int releaseMessageMR(struct ibv_mr *mr)
+{
+	if(ibvx_rcache == 1 && (mr=IBVBufferCacheRelease(&RDMACache,mr)) == NULL)
+		return 0;
+
+	return DeregisterMR(mr);
 }
 
 static void freeCopyPool(void)
@@ -1306,38 +1351,13 @@ static int Issend_(void *buffer,uint32_t size,int32_t objects,uint16_t rankDst,u
         fprintf(stderr,"Rank %u->RNDZV_START id %u to Rank %u tag %u context %u size %u bytes\n",rank,req->id,rankDst,tag,context,size);
         #endif
 
-	if(ibvx_rcache == 1)
-	{
-		/* Check whether the buffer is registered */
-		if((req->ibv_buf.mr=IBVBufferRegistrado(&RDMACache,buffer,size)) == NULL)
-		{
-			/* Register the send buffer */
-			if((req->ibv_buf.mr=RegisterMR(pd,buffer,size)) == NULL)
-				return -1;
+	/* The memory of the caller stays where it is until the operation ends */
+	if((req->ibv_buf.mr=messageMR(buffer,size,size)) == NULL)
+		return -1;
 
-			/* Put the registered buffer in the cache */
-			if(InsertarIBVBufferCache(&RDMACache,buffer,size,req->ibv_buf.mr)==NULL)
-				return -1;
-
-			#ifdef DEBUG6
-			fprintf(stderr,"Rank %u->Buffer IBV addr 0x%p size %u bytes NOT registered, it was registered with: addr 0x%p size %u bytes lkey 0x%x rkey 0x%x\n",rank,buffer,size,req->ibv_buf.mr->addr,size,req->ibv_buf.mr->lkey,req->ibv_buf.mr->rkey);
-			#endif
-		}
-		#ifdef DEBUG6
-		else
-			fprintf(stderr,"Rank %u->Buffer IBV addr 0x%p size %u bytes already registered: addr 0x%p size %u bytes lkey 0x%x rkey 0x%x\n",rank,buffer,size,req->ibv_buf.mr->addr,size,req->ibv_buf.mr->lkey,req->ibv_buf.mr->rkey);
-		#endif
-	}
-	else
-	{
-		/* Register the send buffer */
-		if((req->ibv_buf.mr=RegisterMR(pd,buffer,size)) == NULL)
-			return -1;
-
-		#ifdef DEBUG6
-                fprintf(stderr,"Rank %u->Buffer IBV addr 0x%p size %u bytes NOT registered, it was registered with: addr 0x%p size %u bytes lkey 0x%x rkey 0x%x\n",rank,buffer,size,req->ibv_buf.mr->addr,size,req->ibv_buf.mr->lkey,req->ibv_buf.mr->rkey);
-                #endif
-	}
+	#ifdef DEBUG6
+	fprintf(stderr,"Rank %u->Buffer IBV addr 0x%p size %u bytes registered with: addr 0x%p lkey 0x%x rkey 0x%x\n",rank,buffer,size,req->ibv_buf.mr->addr,req->ibv_buf.mr->lkey,req->ibv_buf.mr->rkey);
+	#endif
 
 	#ifdef DEBUG3
 	fprintf(stderr,"Rank %u->Issend to Rank %u, message with tag %u context %u size %u bytes type %u, using QPN=0x%x\n",rank,rankDst,req->header[1],req->header[2],req->bytes,req->header[3],qps[rankDst]->qp_num);
@@ -1895,11 +1915,8 @@ int IBV_Test(ibv_request_t *request,ibv_status_t *status)
 						fprintf(stderr,"Rank %u->IBV_Test(): RNDZV_END received!, rankSrc %u rankDst %u tag %u context %u type %u size %u bytes\n",rank,req->header[0],rank,req->header[1],req->header[2],req->header[3],req->bytes);
 						#endif
 
-						if(ibvx_rcache == 0)
-                                        		{
-	                                                if(DeregisterMR(req->ibv_buf.mr) == -1)
-								return -1;
-                        		                }
+						if(releaseMessageMR(req->ibv_buf.mr) == -1)
+							return -1;
 
 						if(req->owns_buffer)
 						{
@@ -2158,11 +2175,8 @@ int checkCQ(int num)
 					fprintf(stderr,"Rank %u->checkCQ(): IBV_WC_RDMA_WRITE completed with wr_id %lu, nsend_wr[%u]=%d\n",rank,wc[i].wr_id);
 					#endif
 
-					if(ibvx_rcache == 0)
-        				{
-						if(DeregisterMR(req->ibv_buf.mr) == -1)
-				                        return -1;
-					}
+					if(releaseMessageMR(req->ibv_buf.mr) == -1)
+						return -1;
 				}break;
 
 				case IBV_WC_SEND:
@@ -2399,38 +2413,12 @@ static inline int Rndzv_Reply(IBV_Buffer *buffer,IBV_Header header,IBV_Request *
 		req->owns_buffer=1;
 	}
 
-	if(ibvx_rcache == 1)
-	{
-		/* Check whether the buffer is registered */
-		if((req->ibv_buf.mr=IBVBufferRegistrado(&RDMACache,req->buffer,fits)) == NULL)
-		{
-			/* Register the receive buffer */
-			if((req->ibv_buf.mr=RegisterMR(pd,req->buffer,req->bytes)) == NULL)
-				return -1;
+	if((req->ibv_buf.mr=messageMR(req->buffer,fits,req->bytes)) == NULL)
+		return -1;
 
-			/* Put the registered buffer in the cache */
-			if(InsertarIBVBufferCache(&RDMACache,req->buffer,req->bytes,req->ibv_buf.mr)==NULL)
-				return -1;
-
-			#ifdef DEBUG6
-			fprintf(stderr,"Rank %u->Buffer IBV addr 0x%p size %u bytes NOT registered, it was registered with: addr 0x%p size %u bytes lkey 0x%x rkey 0x%x\n",rank,req->buffer,size,req->ibv_buf.mr->addr,size,req->ibv_buf.mr->lkey,req->ibv_buf.mr->rkey);
-			#endif
-		}
-		#ifdef DEBUG6
-		else
-                        fprintf(stderr,"Rank %u->Buffer IBV addr 0x%p size %u bytes already registered: addr 0x%p size %u bytes lkey 0x%x rkey 0x%x\n",rank,req->buffer,req->bytes,req->ibv_buf.mr->addr,size,req->ibv_buf.mr->lkey,req->ibv_buf.mr->rkey);
-		#endif
-	}
-	else
-	{
-		/* Register the receive buffer */
-                if((req->ibv_buf.mr=RegisterMR(pd,req->buffer,req->bytes)) == NULL)
-                	return -1;
-
-		#ifdef DEBUG6
-		fprintf(stderr,"Rank %u->Buffer IBV addr 0x%p size %u bytes NOT registered, it was registered with: addr 0x%p size %u bytes lkey 0x%x rkey 0x%x\n",rank,req->buffer,size,req->ibv_buf.mr->addr,size,req->ibv_buf.mr->lkey,req->ibv_buf.mr->rkey);
-                #endif
-	}
+	#ifdef DEBUG6
+	fprintf(stderr,"Rank %u->Buffer IBV addr 0x%p size %u bytes registered with: addr 0x%p lkey 0x%x rkey 0x%x\n",rank,req->buffer,req->bytes,req->ibv_buf.mr->addr,req->ibv_buf.mr->lkey,req->ibv_buf.mr->rkey);
+	#endif
 
 	req->msg_bytes=size;
 	req->bytes=fits;

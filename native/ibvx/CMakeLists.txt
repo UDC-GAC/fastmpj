@@ -49,6 +49,12 @@ target_link_libraries(ibvx_hello_world PRIVATE ibvx)
 target_link_libraries(ibvx_pingpong PRIVATE ibvx)
 
 # Tests that need no RDMA device (ctest)
+add_executable(ibvx_cache_test test/ibvx_cache_test.c)
+target_include_directories(ibvx_cache_test PRIVATE src)
+target_link_libraries(ibvx_cache_test PRIVATE ibvx)
+add_test(NAME ibvx_cache_test COMMAND ibvx_cache_test)
+set_tests_properties(ibvx_cache_test PROPERTIES TIMEOUT 30)
+
 add_executable(ibvx_socket_test test/ibvx_socket_test.c)
 target_link_libraries(ibvx_socket_test PRIVATE ibvx)
 add_test(NAME ibvx_socket_test COMMAND ibvx_socket_test)
@@ -91,6 +97,12 @@ set_tests_properties(ibvx_sink_test PROPERTIES TIMEOUT 150 SKIP_RETURN_CODE 77 E
 # The same without the cache of registered memory, which changes how the memory of a rendezvous is registered and released
 add_test(NAME ibvx_sink_test_norcache COMMAND ibvx_sink_test)
 set_tests_properties(ibvx_sink_test_norcache PROPERTIES TIMEOUT 150 SKIP_RETURN_CODE 77 ENVIRONMENT "IBVX_HOME=${CMAKE_CURRENT_SOURCE_DIR};IBVX_RCACHE=0")
+
+add_executable(ibvx_moved_test test/ibvx_moved_test.c)
+target_include_directories(ibvx_moved_test PRIVATE src)
+target_link_libraries(ibvx_moved_test PRIVATE ibvx)
+add_test(NAME ibvx_moved_test COMMAND ibvx_moved_test)
+set_tests_properties(ibvx_moved_test PROPERTIES TIMEOUT 150 SKIP_RETURN_CODE 77 ENVIRONMENT "IBVX_HOME=${CMAKE_CURRENT_SOURCE_DIR}")
 
 add_executable(ibvx_budget_test test/ibvx_budget_test.c)
 target_link_libraries(ibvx_budget_test PRIVATE ibvx)
