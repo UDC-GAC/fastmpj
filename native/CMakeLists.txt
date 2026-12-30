@@ -138,6 +138,16 @@ if("mpi" IN_LIST FMPJ_SELECTED OR "mpi_spawner" IN_LIST FMPJ_SELECTED)
 			target_include_directories(mpidev_init_test PRIVATE ${JNI_INCLUDE_DIRS} ${FMPJ_JNI_HEADERS_DIRS} mpidev)
 			target_link_libraries(mpidev_init_test PRIVATE MPI::MPI_C fmpj_copy_pool)
 			add_test(NAME mpidev_init COMMAND mpidev_init_test)
+
+			# A message longer than the receive must not be written past its end. It needs two processes, so mpirun
+			add_executable(mpidev_truncation_test mpidev/test/mpidev_truncation_test.c mpidev/es_udc_gac_fastmpj_xxdev_mpidev_MPIDevice.c
+				mpidev/es_udc_gac_fastmpj_xxdev_mpidev_MPIRecvRequest.c)
+			target_include_directories(mpidev_truncation_test PRIVATE ${JNI_INCLUDE_DIRS} ${FMPJ_JNI_HEADERS_DIRS} mpidev common)
+			target_link_libraries(mpidev_truncation_test PRIVATE MPI::MPI_C)
+			if(MPIEXEC_EXECUTABLE)
+				add_test(NAME mpidev_truncation COMMAND ${MPIEXEC_EXECUTABLE} ${MPIEXEC_NUMPROC_FLAG} 2 $<TARGET_FILE:mpidev_truncation_test>)
+				set_tests_properties(mpidev_truncation PROPERTIES TIMEOUT 60)
+			endif()
 		endif()
 		if("mpi_spawner" IN_LIST FMPJ_SELECTED)
 			fmpj_add_jni_library(mpi_spawner runtime/mpi_spawner)
