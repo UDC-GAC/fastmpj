@@ -35,10 +35,6 @@ Releases up to 1.0_7 used the `major.minor_patch` scheme. Their entries below ke
 - **ibvdev, native:** `MPI.Init` waits less with the TCP method. The first process listens before it creates its queue pairs, the final barrier uses the connections that are already open, and a process that finds nobody listening tries again after 1 to 50 ms, depending on how long it has been waiting, instead of always 50 ms.
 
 ### Fixed
-- **niodev:** `MPI.Init` took seconds, or never ended, in jobs of more than about 50 processes. All of them connect to the first ones at the same time, the queue of connections only had room for 50, and a process did not accept any until it had connected to all the lower ranks. The queue now has room for all the processes, and they accept connections from the beginning. A process that waits for another one to start does not keep a core busy any more.
-- **niodev:** `MPI.Init` waited for ever, without a message, for a process that could not be reached (a node that is off the network, or a firewall that drops the packets). It now fails after `CONNECT_TIMEOUT` seconds (300 by default, in `niodev.properties`) and says which process is missing.
-- **niodev:** a job could block in `MPI.Init` if a large one had ended less than a minute before, because every connection reserved a local port of the node, and a job of several hundred processes needed more than there are. The connections now share the local ports. The network that is used does not change: it is the one of the names of the nodes.
-- **ibvdev, native:** blocking messages larger than the protocol switch limit (`-psl`) could arrive with wrong data, without any error, if the heap of a process had shrunk and grown again, for example after `System.gc()`. IBVX keeps the arrays of these messages registered with the network, by address, and it did not know that the virtual machine had given their memory back to the system. It now forgets them at the start of each garbage collection. With ZGC and Shenandoah, which free memory while the program runs, it does not keep any. In 2.0.0 and 2.0.1, set `IBVX_RCACHE=0`, or give `-Xms` and `-Xmx` the same value.
 - **ibvdev, native:** a program that sent or received large messages in many different arrays was aborted with `ibv_reg_mr` when it reached the limit of locked memory of the user (`ulimit -l`). IBVX now releases registrations that it does not need and goes on.
 - **ibvdev, native:** `MPI.Finalize` left the memory of the large messages registered until the end of the process.
 - **ibvdev, native:** with the TCP method, a process that ended in the middle of the exchange of the connection data was not noticed, and the others went on with incomplete data. `MPI.Init` now fails.
@@ -46,8 +42,16 @@ Releases up to 1.0_7 used the `major.minor_patch` scheme. Their entries below ke
 - **ibvdev, native:** an unknown value of the environment variable `IBVX_INIT` was changed to the default method without any message.
 - **mpi:** `Reduce_scatter` never ended with the blocking ring algorithm (113, not a default one) when the block of a process was larger than the protocol switch limit (`-psl`), because all the processes sent before they received.
 - **smdev:** a `send` released the receiver before it had finished its own work, so in exchanges such as a ping-pong the answer often arrived before the receive for it was posted and was copied twice. Messages of 32 KiB were about 25% slower than in 1.0_7 for this.
-- **native:** IBVX did not build with GCC 15 or later, which use the C23 standard by default.
+
+## [2.0.2] - 2026-12-30
+
+### Fixed
 - **runtime:** the `ssh` bootstrap method (and `grid_engine`) failed when the login shell of the user in the nodes was `csh`, `tcsh` or `fish`: with `csh` and `tcsh` the daemon was not started, and with `fish` it did not receive its secret. The command is now run by `/bin/sh`.
+- **niodev:** `MPI.Init` took seconds, or never ended, in jobs of more than about 50 processes. All of them connect to the first ones at the same time, the queue of connections only had room for 50, and a process did not accept any until it had connected to all the lower ranks. The queue now has room for all the processes, and they accept connections from the beginning. A process that waits for another one to start does not keep a core busy any more.
+- **niodev:** `MPI.Init` waited for ever, without a message, for a process that could not be reached (a node that is off the network, or a firewall that drops the packets). It now fails after `CONNECT_TIMEOUT` seconds (300 by default, in `niodev.properties`) and says which process is missing.
+- **niodev:** a job could block in `MPI.Init` if a large one had ended less than a minute before, because every connection reserved a local port of the node, and a job of several hundred processes needed more than there are. The connections now share the local ports. The network that is used does not change: it is the one of the names of the nodes.
+- **native:** IBVX did not build with GCC 15 or later, which use the C23 standard by default.
+- **ibvdev, native:** blocking messages larger than the protocol switch limit (`-psl`) could arrive with wrong data, without any error, if the heap of a process had shrunk and grown again, for example after `System.gc()`. IBVX keeps the arrays of these messages registered with the network, by address, and it did not know that the virtual machine had given their memory back to the system. It now forgets them at the start of each garbage collection. With ZGC and Shenandoah, which free memory while the program runs, it does not keep any. In 2.0.0 and 2.0.1, set `IBVX_RCACHE=0`, or give `-Xms` and `-Xmx` the same value.
 
 ## [2.0.1] - 2026-12-23
 
