@@ -7,6 +7,7 @@
 #include <stdio.h>
 #include <string.h>
 #include <stdint.h>
+#include <limits.h>
 
 static JavaVM *jvm;
 
@@ -87,6 +88,35 @@ JNIEXPORT jint JNICALL Java_es_udc_gac_fastmpj_xxdev_mpidev_MPIDevice_nativeTagU
 	return flag && value != NULL ? *value : 32767;
 }
 
+/*
+ * Whether a receive can write past the end of its buffer when the message is longer. The PML ob1 of Open MPI does (seen with 4.1 and 5.0): when
+ * it takes a large message straight from the memory of the sender (between the processes of a node, or over a network that reads remote memory)
+ * it reads the length of the message, not the one of the receive, and only then returns MPI_ERR_TRUNCATE. UCX does not. The variables of the
+ * tool interface of MPI tell which one is in use, because Open MPI only shows those of the components that it has selected. Any other PML is
+ * taken as unsafe.
+ *
+ * TODO: https://github.com/open-mpi/ompi/pull/14788 fixes it (not merged on 2026-12-30). Once there are releases with it, leave the protection for
+ * the older ones only (MPI_Get_library_version), and remove it when they are not supported any more.
+ */
+static int receives_overrun = 0;
+
+static void mpidev_find_overrun(void)
+{
+#ifdef OPEN_MPI
+	int provided, index;
+
+	receives_overrun = 1;
+
+	if(MPI_T_init_thread(MPI_THREAD_SINGLE, &provided) != MPI_SUCCESS)
+		return;
+
+	if(MPI_T_cvar_get_index("pml_ucx_priority", &index) == MPI_SUCCESS)
+		receives_overrun = 0;
+
+	MPI_T_finalize();
+#endif
+}
+
 JNIEXPORT void JNICALL Java_es_udc_gac_fastmpj_xxdev_mpidev_MPIDevice_nativeInit
   (JNIEnv *env, jobject jthis)
 {
@@ -99,6 +129,8 @@ JNIEXPORT void JNICALL Java_es_udc_gac_fastmpj_xxdev_mpidev_MPIDevice_nativeInit
 	MPI_Comm_set_errhandler(MPI_COMM_WORLD, MPI_ERRORS_RETURN);
         MPI_Comm_rank(MPI_COMM_WORLD, &rank);
         MPI_Comm_size(MPI_COMM_WORLD, &nprocs);
+
+	mpidev_find_overrun();
 
 	MPI_Type_size(MPI_BYTE, &MPI_BYTE_SIZE);
 	MPI_Type_size(MPI_INT, &MPI_INT_SIZE);
@@ -268,7 +300,32 @@ typedef struct
 	size_t bytes;
 	jarray array;		/* A global reference to the array of a receive, NULL for a send */
 	size_t offset;		/* Where the data goes in the array, in bytes */
+	size_t head;		/* The bytes before the gap (see mpidev_gap_type), 0 if there is no gap */
 } mpidev_pending;
+
+/* Where the data goes on after the gap, a multiple of the alignment of the buffer */
+#define MPIDEV_GAP_END 128
+
+/*
+ * The type of a receive of 2 bytes or more that never writes past them: the first ones (head), a gap up to MPIDEV_GAP_END, and the others. MPI
+ * cannot read the message straight into a buffer with a gap, so Open MPI copies it piece by piece and stops at the end of the type (see
+ * receives_overrun). It has to be made of bytes, whatever the message is made of: with a type of ints, Open MPI (5.0.11, ob1 over uct or tcp) puts
+ * the data in the wrong place, without any error, when an element is divided between two pieces (https://github.com/open-mpi/ompi/issues/11193).
+ */
+static int mpidev_gap_type(int bytes, size_t *head, MPI_Datatype *gap)
+{
+	int lengths[2];
+	MPI_Aint displacements[2] = {0, MPIDEV_GAP_END};
+	int rc;
+
+	/* 64 bytes keep the copy of the others aligned */
+	lengths[0] = bytes > 64 ? 64 : 1;
+	lengths[1] = bytes - lengths[0];
+	*head = lengths[0];
+	rc = MPI_Type_create_hindexed(2, lengths, displacements, MPI_BYTE, gap);
+
+	return rc == MPI_SUCCESS ? MPI_Type_commit(gap) : rc;
+}
 
 static void mpidev_pending_free(JNIEnv *env, mpidev_pending *pending)
 {
@@ -289,6 +346,7 @@ static mpidev_pending *mpidev_pending_new(JNIEnv *env, size_t bytes)
 		pending->bytes = bytes;
 		pending->array = NULL;
 		pending->offset = 0;
+		pending->head = 0;
 
 		if(pending->data == NULL)
 		{
@@ -349,26 +407,38 @@ void mpidev_complete_send(JNIEnv *env, jobject request)
 		mpidev_pending_free(env, pending);
 }
 
-/* A receive has completed: the bytes that arrived go to its array (none if it failed, whose data is unspecified) */
+/*
+ * A receive has completed: the bytes that arrived go to its array (none if it failed, whose data is unspecified). A receive with a gap has room for
+ * two bytes at least, so a message that is longer than what the program asked for may have fitted: that is an error here, not in MPI.
+ */
 void mpidev_complete_recv(JNIEnv *env, jobject request, jint received)
 {
 	mpidev_pending *pending = mpidev_take_pending(env, request);
+	int truncated;
 
 	if(pending == NULL)
 		return;
 
-	if(received > 0 && pending->array != NULL)
+	truncated = received > 0 && (size_t)received > pending->bytes;
+
+	if(received > 0 && !truncated && pending->array != NULL)
 	{
-		void *array = (*env)->GetPrimitiveArrayCritical(env,pending->array,0);
+		char *array = (*env)->GetPrimitiveArrayCritical(env,pending->array,0);
 
 		if(array != NULL)
 		{
-			memcpy(((char*)array)+pending->offset, pending->data, (size_t)received < pending->bytes ? (size_t)received : pending->bytes);
+			size_t head = (size_t)received < pending->head ? (size_t)received : pending->head;
+
+			memcpy(array+pending->offset, pending->data, head);
+			memcpy(array+pending->offset+head, (char*)pending->data+(head > 0 ? MPIDEV_GAP_END : 0), received-head);
 			(*env)->ReleasePrimitiveArrayCritical(env,pending->array,array,0);
 		}
 	}
 
 	mpidev_pending_free(env, pending);
+
+	if(truncated)
+		mpidev_failed(env, MPI_ERR_TRUNCATE, "MPI_Irecv");
 }
 
 void nativeSend(JNIEnv *env, jarray buf, jint offset, jint count, MPI_Datatype datatype, jint rankDst, jint tag, jint context)
@@ -513,6 +583,20 @@ void nativeIssend(JNIEnv *env, jarray buf, jint offset, jint count, MPI_Datatype
 	(*env)->SetLongField(env,req,FID_xxdev_mpidev_MPIRequest_pending,(jlong)(intptr_t)pending);
 }
 
+/* Takes out of MPI a message that does not fit in its receive. Its data is not needed, so it goes to a receive of two bytes that cannot be overrun. */
+static void mpidev_discard(MPI_Message *message)
+{
+	char data[MPIDEV_GAP_END + 1];
+	size_t head;
+	MPI_Datatype gap;
+
+	if(mpidev_gap_type(2, &head, &gap) != MPI_SUCCESS)
+		return;
+
+	MPI_Mrecv(data, 1, gap, message, MPI_STATUS_IGNORE);
+	MPI_Type_free(&gap);
+}
+
 void nativeRecv(JNIEnv *env, jarray buf, jint offset, jint count, MPI_Datatype datatype, jint datatypeSize, jint rankSrc, jint tag, jint context, jobject status)
 {
 	mpidev_context *ctx = mpidev_context_of(env, context);
@@ -535,16 +619,37 @@ void nativeRecv(JNIEnv *env, jarray buf, jint offset, jint count, MPI_Datatype d
 	else if((mpi_rank_src = mpidev_peer(env, ctx, rankSrc)) < 0)
 		return;
 
+	#ifdef DEBUG
+	fprintf(stderr,"Rank %d->nativeRecv: MPI_Mprobe() rankSrc %d tag %d context %d count %d (mpi_tag %u<0x%x>)\n",rank,mpi_rank_src,tag,context,count,mpi_tag,mpi_tag);
+	#endif
+
+	MPI_Message message;
+
+	/* The length of the message is checked before the array is given to an MPI that would write past its end */
+	if(receives_overrun)
+	{
+		MPI_Count bytes;
+
+		if(mpidev_failed(env, MPI_Mprobe(mpi_rank_src, mpi_tag, ctx->comm, &message, &statusMPI), "MPI_Mprobe"))
+			return;
+
+		MPI_Get_elements_x(&statusMPI, MPI_BYTE, &bytes);
+
+		if(bytes > (MPI_Count)count * datatypeSize)
+		{
+			mpidev_discard(&message);
+			mpidev_failed(env, MPI_ERR_TRUNCATE, "MPI_Recv");
+			return;
+		}
+	}
+
 	void *buffer = (*env)->GetPrimitiveArrayCritical(env,buf,0);
 
 	if(buffer == NULL)
 		exit(-1);
 
-	#ifdef DEBUG
-	fprintf(stderr,"Rank %d->nativeRecv: MPI_Recv() rankSrc %d tag %d context %d count %d (mpi_tag %u<0x%x>)\n",rank,mpi_rank_src,tag,context,count,mpi_tag,mpi_tag);
-	#endif
-
-	int rc = MPI_Recv(((char*)buffer)+offset, count, datatype, mpi_rank_src, mpi_tag, ctx->comm, &statusMPI);
+	int rc = receives_overrun ? MPI_Mrecv(((char*)buffer)+offset, count, datatype, &message, &statusMPI)
+		: MPI_Recv(((char*)buffer)+offset, count, datatype, mpi_rank_src, mpi_tag, ctx->comm, &statusMPI);
 
 	(*env)->ReleasePrimitiveArrayCritical(env,buf,buffer,0);
 
@@ -586,10 +691,25 @@ void nativeIrecv(JNIEnv *env, jarray buf, jint offset, jint count, MPI_Datatype 
 	else if((mpi_rank_src = mpidev_peer(env, ctx, rankSrc)) < 0)
 		return;
 
-	pending = mpidev_pending_new(env, (size_t)count * datatypeSize);
+	MPI_Datatype type = datatype;
+	size_t bytes = (size_t)count * datatypeSize;
+	/* The length of a block of a type is an int, so a receive of 2 GB or more goes without the protection */
+	int protect = receives_overrun && bytes <= INT_MAX;
+	/* With a gap there are two bytes at least, even if the program asks for fewer (see mpidev_complete_recv) */
+	int room = protect && bytes < 2 ? 2 : (int)bytes;
+
+	pending = mpidev_pending_new(env, protect ? (size_t)room + MPIDEV_GAP_END : bytes);
 
 	if(pending == NULL)
 		return;
+
+	pending->bytes = bytes;
+
+	if(protect && mpidev_failed(env, mpidev_gap_type(room, &pending->head, &type), "MPI_Type_create_hindexed"))
+	{
+		mpidev_pending_free(env, pending);
+		return;
+	}
 
 	pending->array = (*env)->NewGlobalRef(env,buf);
 	pending->offset = offset;
@@ -598,7 +718,10 @@ void nativeIrecv(JNIEnv *env, jarray buf, jint offset, jint count, MPI_Datatype 
 	fprintf(stderr,"Rank %d->nativeRecv: MPI_Recv() rankSrc %d tag %d context %d count %d (mpi_tag %u<0x%x>)\n",rank,mpi_rank_src,tag,context,count,mpi_tag,mpi_tag);
 	#endif
 
-	rc = MPI_Irecv(pending->data, count, datatype, mpi_rank_src, mpi_tag, ctx->comm, &requestMPI);
+	rc = MPI_Irecv(pending->data, protect ? 1 : count, type, mpi_rank_src, mpi_tag, ctx->comm, &requestMPI);
+
+	if(protect)
+		MPI_Type_free(&type);
 
 	if(mpidev_failed(env, rc, "MPI_Irecv"))
 	{

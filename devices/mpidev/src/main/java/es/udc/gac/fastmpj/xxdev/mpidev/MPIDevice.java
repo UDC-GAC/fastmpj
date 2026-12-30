@@ -24,9 +24,8 @@ import es.udc.gac.fastmpj.xxdev.XxDevTruncateException;
  * size of a message of objects travels in another message, which MPI cannot read without receiving it.</li>
  * <li>The non-blocking operations copy the data (a send when it is posted, a receive when it completes), because MPI uses the memory after
  * the call has returned and the array of Java may be moved.</li>
- * <li>A message that is longer than the receive is an {@link XxDevException}, with the limits of Open MPI 5.0.7: it does not report it when
- * a process sends the message to itself and the receive was posted first, and it writes past the end of the buffer when the message comes
- * with the rendezvous protocol.</li>
+ * <li>A message that is longer than the receive is an {@link XxDevException}, with a limit of Open MPI 5.0.7: it does not report it when
+ * a process sends the message to itself and the receive was posted first.</li>
  * </ul>
  */
 public class MPIDevice extends Device

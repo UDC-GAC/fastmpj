@@ -18,9 +18,8 @@ import mpi.Request;
  * {@code Wait}, {@code Test} or {@code Get_status}. Every even rank sends to the next one, which receives with
  * room for 5 elements.
  */
-// Not on mpidev: Open MPI 5.0.7 does not report the truncation of a message that a process sends to itself when the receive was posted first, and
-// it writes past the end of the buffer when a longer message comes with the rendezvous protocol, so the run corrupts memory and either ends at once or hangs until
-// its timeout (90 s, at random). Run it again on mpidev when they are fixed.
+// Not on mpidev: Open MPI 5.0.7 does not report the truncation of a message that a process sends to itself when the receive was posted first. Run it
+// again on mpidev when it is fixed.
 @MpiProgram(np = {2, 4}, timeoutSeconds = 90, devices = {MpiProgram.Device.NIODEV, MpiProgram.Device.SMDEV, MpiProgram.Device.IBVDEV})
 public class TruncatedReceive
 {
