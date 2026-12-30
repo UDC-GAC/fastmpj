@@ -49,12 +49,12 @@ components and [docs/ibvx.md](docs/ibvx.md) for `ibvdev`.
 
 ## Quick start
 
-Download `fastmpj-2.0.1-bin.tar.gz` (or the `.zip`) from the
+Download `fastmpj-2.0.2-bin.tar.gz` (or the `.zip`) from the
 [Releases](https://github.com/UDC-GAC/fastmpj/releases) page, extract it and set `FMPJ_HOME`:
 
 ```
-tar xzf fastmpj-2.0.1-bin.tar.gz
-export FMPJ_HOME=$PWD/fastmpj-2.0.1
+tar xzf fastmpj-2.0.2-bin.tar.gz
+export FMPJ_HOME=$PWD/fastmpj-2.0.2
 export PATH=$FMPJ_HOME/bin:$PATH
 ```
 
