@@ -21,8 +21,6 @@ jfieldID FID_xxdev_mpidev_MPIDevice_nprocs;
 jfieldID FID_xxdev_mpidev_MPIRequest_handle;
 jfieldID FID_xxdev_mpidev_MPIRequest_pending;
 jfieldID FID_xxdev_mpidev_MPIRequest_context;
-jfieldID FID_xxdev_mpidev_MPIRequest_datatype;
-jfieldID FID_xxdev_mpidev_MPIRequest_datatypeSize;
 jfieldID FID_xxdev_status_rank;
 jfieldID FID_xxdev_status_tag;
 jfieldID FID_xxdev_status_bytes;
@@ -409,7 +407,7 @@ void mpidev_complete_send(JNIEnv *env, jobject request)
 
 /*
  * A receive has completed: the bytes that arrived go to its array (none if it failed, whose data is unspecified). A receive with a gap has room for
- * two bytes at least, so a message that is longer than what the program asked for may have fitted: that is an error here, not in MPI.
+ * more bytes than the program asked for (see nativeIrecv), so a longer message may have fitted: that is an error here, not in MPI.
  */
 void mpidev_complete_recv(JNIEnv *env, jobject request, jint received)
 {
@@ -693,10 +691,14 @@ void nativeIrecv(JNIEnv *env, jarray buf, jint offset, jint count, MPI_Datatype 
 
 	MPI_Datatype type = datatype;
 	size_t bytes = (size_t)count * datatypeSize;
-	/* The length of a block of a type is an int, so a receive of 2 GB or more goes without the protection */
-	int protect = receives_overrun && bytes <= INT_MAX;
-	/* With a gap there are two bytes at least, even if the program asks for fewer (see mpidev_complete_recv) */
-	int room = protect && bytes < 2 ? 2 : (int)bytes;
+	/* The length of a block of a type is an int, so a receive of almost 2 GB or more goes without the protection */
+	int protect = receives_overrun && bytes < INT_MAX;
+	/*
+	 * One byte more than what the program asks for (and two at least, for the gap). When a process sends a short message to itself and the receive was
+	 * posted first, ob1 takes its length as 1 (4.1 and 5.0, https://github.com/open-mpi/ompi/commit/cd756f8324 fixes it), so it fills the receive and
+	 * does not return MPI_ERR_TRUNCATE. If the byte that is not of the program arrives, the message was longer (see mpidev_complete_recv).
+	 */
+	int room = !protect ? 0 : bytes < 1 ? 2 : (int)bytes + 1;
 
 	pending = mpidev_pending_new(env, protect ? (size_t)room + MPIDEV_GAP_END : bytes);
 
@@ -732,8 +734,6 @@ void nativeIrecv(JNIEnv *env, jarray buf, jint offset, jint count, MPI_Datatype 
 	(*env)->SetLongField(env,req,FID_xxdev_mpidev_MPIRequest_handle,(jlong)requestMPI);
 	(*env)->SetLongField(env,req,FID_xxdev_mpidev_MPIRequest_pending,(jlong)(intptr_t)pending);
 	(*env)->SetIntField(env,req,FID_xxdev_mpidev_MPIRequest_context,context);
-	(*env)->SetLongField(env,req,FID_xxdev_mpidev_MPIRequest_datatype,(jlong)datatype);
-	(*env)->SetIntField(env,req,FID_xxdev_mpidev_MPIRequest_datatypeSize,(jint)datatypeSize);
 }
 
 void nativeIrecvDirect(JNIEnv *env, jobject buf, jint length, jint rankSrc, jint tag, jint context, jobject req)
@@ -771,8 +771,6 @@ void nativeIrecvDirect(JNIEnv *env, jobject buf, jint length, jint rankSrc, jint
 
 	(*env)->SetLongField(env,req,FID_xxdev_mpidev_MPIRequest_handle,(jlong)requestMPI);
 	(*env)->SetIntField(env,req,FID_xxdev_mpidev_MPIRequest_context,context);
-	(*env)->SetLongField(env,req,FID_xxdev_mpidev_MPIRequest_datatype,(jlong)MPI_BYTE);
-	(*env)->SetIntField(env,req,FID_xxdev_mpidev_MPIRequest_datatypeSize,(jint)MPI_BYTE_SIZE);
 }
 
 /*
@@ -1441,8 +1439,6 @@ JNIEXPORT void JNICALL Java_es_udc_gac_fastmpj_xxdev_mpidev_MPIDevice_nativeDevi
 	FID_xxdev_mpidev_MPIRequest_handle = (*env)->GetFieldID(env,CL_xxdev_mpidev_MPIRequest,"handle","J");
 	FID_xxdev_mpidev_MPIRequest_pending = (*env)->GetFieldID(env,CL_xxdev_mpidev_MPIRequest,"pending","J");
 	FID_xxdev_mpidev_MPIRequest_context = (*env)->GetFieldID(env,CL_xxdev_mpidev_MPIRequest,"context","I");
-	FID_xxdev_mpidev_MPIRequest_datatype = (*env)->GetFieldID(env,CL_xxdev_mpidev_MPIRequest,"datatype","J");
-	FID_xxdev_mpidev_MPIRequest_datatypeSize = (*env)->GetFieldID(env,CL_xxdev_mpidev_MPIRequest,"datatypeSize","I");
 	FID_xxdev_status_rank = (*env)->GetFieldID(env,CL_xxdev_Status,"rank","I");
 	FID_xxdev_status_tag = (*env)->GetFieldID(env,CL_xxdev_Status,"tag","I");
 	FID_xxdev_status_bytes = (*env)->GetFieldID(env,CL_xxdev_Status,"bytes","I");

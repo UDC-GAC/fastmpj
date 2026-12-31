@@ -12,8 +12,7 @@ import es.udc.gac.fastmpj.xxdev.XxDevException;
  * receive fails, what does not fit is never written past the buffer, and the device goes on working. It is done with the send before the receive (the receive finds the
  * message that is waiting) and with the receive before the send (the send finds the receive that is posted), the latter also with the blocking sends.
  */
-// Not on mpidev: Open MPI 5.0.7 does not report the truncation of a message that a process sends to itself when the receive was posted first
-@MpiProgram(np = {1, 2}, timeoutSeconds = 90, devices = {MpiProgram.Device.NIODEV, MpiProgram.Device.SMDEV, MpiProgram.Device.IBVDEV})
+@MpiProgram(np = {1, 2}, timeoutSeconds = 90)
 public class DeviceTruncationSelf
 {
     public static void main(String[] args) throws Exception

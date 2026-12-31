@@ -41,10 +41,10 @@ JNIEXPORT void JNICALL Java_es_udc_gac_fastmpj_xxdev_mpidev_MPIRecvRequest_nativ
 /*
  * Class:     es_udc_gac_fastmpj_xxdev_mpidev_MPIRecvRequest
  * Method:    nativeIwait
- * Signature: (Les/udc/gac/fastmpj/xxdev/Status;JJI)V
+ * Signature: (Les/udc/gac/fastmpj/xxdev/Status;J)V
  */
 JNIEXPORT void JNICALL Java_es_udc_gac_fastmpj_xxdev_mpidev_MPIRecvRequest_nativeIwait
-  (JNIEnv *env, jobject jthis, jobject status, jlong handle, jlong datatype, jint datatypeSize)
+  (JNIEnv *env, jobject jthis, jobject status, jlong handle)
 {
 	MPI_Request requestHandle;
 	MPI_Status statusMPI;
@@ -66,9 +66,10 @@ JNIEXPORT void JNICALL Java_es_udc_gac_fastmpj_xxdev_mpidev_MPIRecvRequest_nativ
 
 	(*env)->SetIntField(env,status,FID_xxdev_status_rank,mpidev_source_of(env, jthis, statusMPI.MPI_SOURCE));
 	(*env)->SetIntField(env,status,FID_xxdev_status_tag,rtag);
-	MPI_Get_count(&statusMPI, (MPI_Datatype) datatype, &count);
-	(*env)->SetIntField(env,status,FID_xxdev_status_bytes,count*datatypeSize);
-	mpidev_complete_recv(env, jthis, count*datatypeSize);
+	/* In bytes: a message that did not fit may have filled a part of an element (see nativeIrecv) */
+	MPI_Get_count(&statusMPI, MPI_BYTE, &count);
+	(*env)->SetIntField(env,status,FID_xxdev_status_bytes,count);
+	mpidev_complete_recv(env, jthis, count);
 
 	#ifdef DEBUG
 	fprintf(stderr,"Rank %d->nativeIwait: MPI_Wait() done with rankSrc %d rtag %d count %d (mpi_tag %u<0x%x>)\n",rank,statusMPI.MPI_SOURCE,rtag,count,statusMPI.MPI_TAG,statusMPI.MPI_TAG);
@@ -78,10 +79,10 @@ JNIEXPORT void JNICALL Java_es_udc_gac_fastmpj_xxdev_mpidev_MPIRecvRequest_nativ
 /*
  * Class:     es_udc_gac_fastmpj_xxdev_mpidev_MPIRecvRequest
  * Method:    nativeItest
- * Signature: (Les/udc/gac/fastmpj/xxdev/Status;JJI)I
+ * Signature: (Les/udc/gac/fastmpj/xxdev/Status;J)I
  */
 JNIEXPORT jint JNICALL Java_es_udc_gac_fastmpj_xxdev_mpidev_MPIRecvRequest_nativeItest
-  (JNIEnv *env, jobject jthis, jobject status, jlong handle, jlong datatype, jint datatypeSize)
+  (JNIEnv *env, jobject jthis, jobject status, jlong handle)
 {
 	MPI_Request requestHandle;
 	MPI_Status statusMPI;
@@ -107,9 +108,10 @@ JNIEXPORT jint JNICALL Java_es_udc_gac_fastmpj_xxdev_mpidev_MPIRecvRequest_nativ
 
 	(*env)->SetIntField(env,status,FID_xxdev_status_rank,mpidev_source_of(env, jthis, statusMPI.MPI_SOURCE));
 	(*env)->SetIntField(env,status,FID_xxdev_status_tag,rtag);
-	MPI_Get_count(&statusMPI, (MPI_Datatype) datatype, &count);
-	(*env)->SetIntField(env,status,FID_xxdev_status_bytes,count*datatypeSize);
-	mpidev_complete_recv(env, jthis, count*datatypeSize);
+	/* In bytes: a message that did not fit may have filled a part of an element (see nativeIrecv) */
+	MPI_Get_count(&statusMPI, MPI_BYTE, &count);
+	(*env)->SetIntField(env,status,FID_xxdev_status_bytes,count);
+	mpidev_complete_recv(env, jthis, count);
 
 	#ifdef DEBUG
 	fprintf(stderr,"Rank %d->nativeItest: MPI_Test() done with rankSrc %d rtag %d count %d (mpi_tag %u<0x%x>)\n",rank,statusMPI.MPI_SOURCE,rtag,count,statusMPI.MPI_TAG,statusMPI.MPI_TAG);
