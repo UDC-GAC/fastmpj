@@ -35,7 +35,7 @@ class MPIRecvRequest extends MPIRequest
         {
             // The native wait consumes the request even if it ends with an error (a truncated message), so it cannot be waited for again
             this.waitcalled = 1;
-            nativeIwait(this.status, this.handle, this.datatype, this.datatypeSize);
+            nativeIwait(this.status, this.handle);
             this.status.getSource().setRank(this.status.getRank());
         }
         return this.status;
@@ -75,7 +75,7 @@ class MPIRecvRequest extends MPIRequest
                 try
                 {
                     postData();
-                    nativeIwait(this.status, this.handle, this.datatype, this.datatypeSize);
+                    nativeIwait(this.status, this.handle);
                     this.status.getSource().setRank(this.status.getRank());
                     deserialize();
                 }
@@ -175,7 +175,7 @@ class MPIRecvRequest extends MPIRequest
     {
         try
         {
-            return nativeItest(this.status, this.handle, this.datatype, this.datatypeSize);
+            return nativeItest(this.status, this.handle);
         }
         catch(XxDevException e)
         {
@@ -257,6 +257,6 @@ class MPIRecvRequest extends MPIRequest
 
     private native void nativeRequestIrecvByte(byte buf[], int rankSrc, int tag, int context, int offset, int count, MPIRecvRequest req);
     private native void nativeRequestRecvByte(byte buf[], int rankSrc, int tag, int context, int offset, int count, Status status);
-    private native void nativeIwait(Status status, long handle, long datatype, int datatypeSize);
-    private native int nativeItest(Status status, long handle, long datatype, int datatypeSize);
+    private native void nativeIwait(Status status, long handle);
+    private native int nativeItest(Status status, long handle);
 }

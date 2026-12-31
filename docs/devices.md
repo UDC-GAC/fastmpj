@@ -139,9 +139,8 @@ Differences from the other devices that a program or a user can notice:
   reported as 0. Only messages of Java objects are affected.
 - **Non-blocking operations copy the data**: a send when it is posted and a receive when it completes,
   because MPI keeps using the memory after the call returns and Java may move the array.
-- **A message longer than the receive buffer** is an error in this device, but Open MPI 5.0.7 does not always
-  say so: it is not reported if a process sends to itself and the receive was posted first. Open MPI with the PML
-  ob1 also writes the whole message past the end of the buffer if it is large. The device avoids it, and for that a
+- **A message longer than the receive buffer** is an error, as in the other devices, but Open MPI with the PML
+  ob1 writes the whole message past the end of the buffer if it is large. The device avoids it, and for that a
   non-blocking receive with ob1 gives up the direct copy from the memory of the sender, which makes it slower for messages
   of 8 KiB or more (up to 45% within a node, and almost three times with several messages of 1 MiB at once over InfiniBand).
   UCX, the PML that Open MPI chooses on InfiniBand, does not have this problem and nothing changes with it. The fix of

@@ -18,9 +18,7 @@ import mpi.Request;
  * {@code Wait}, {@code Test} or {@code Get_status}. Every even rank sends to the next one, which receives with
  * room for 5 elements.
  */
-// Not on mpidev: Open MPI 5.0.7 does not report the truncation of a message that a process sends to itself when the receive was posted first. Run it
-// again on mpidev when it is fixed.
-@MpiProgram(np = {2, 4}, timeoutSeconds = 90, devices = {MpiProgram.Device.NIODEV, MpiProgram.Device.SMDEV, MpiProgram.Device.IBVDEV})
+@MpiProgram(np = {2, 4}, timeoutSeconds = 90)
 public class TruncatedReceive
 {
     private static final int ROOM = 5, SHORT = 10, LARGE = 1 << 18;

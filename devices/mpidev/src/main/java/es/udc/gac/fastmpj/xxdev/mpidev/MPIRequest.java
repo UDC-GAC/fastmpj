@@ -10,8 +10,6 @@ abstract class MPIRequest extends Request
     long pending;
     /** The context of a receive: the source of its message is translated with it when it completes */
     int context;
-    long datatype;
-    int datatypeSize;
     int waitcalled;
 
     public MPIRequest()
