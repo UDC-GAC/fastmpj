@@ -3,6 +3,8 @@ package es.udc.gac.fastmpj.it.harness;
 import java.io.IOException;
 import java.net.ServerSocket;
 import java.util.concurrent.ThreadLocalRandom;
+import java.util.function.IntPredicate;
+import java.util.stream.IntStream;
 
 /**
  * Free TCP ports, so that tests do not depend on the ones that the commands use by default.
@@ -15,27 +17,36 @@ import java.util.concurrent.ThreadLocalRandom;
  */
 public final class Ports
 {
+    /** niodev listens on two consecutive ports for each rank, from the one of {@code -dport} up; no other device uses more */
+    private static final int PORTS_PER_RANK = 2;
+
     private Ports()
     {}
 
     /** A port that nobody is listening on, in the range where the runtime accepts it (above 1024). */
     public static int free()
     {
-        return freeRange(1);
+        return find(1, Ports::isFree);
     }
 
-    /** The first of {@code count} consecutive free ports (devices use one port per rank, from the one they are given). */
-    public static int freeRange(int count)
+    /** A port for {@code -dport} with this number of ranks in the machine: the first of the consecutive free ports that they need. */
+    public static int freeRange(int ranks)
+    {
+        return find(PORTS_PER_RANK * ranks, base -> areFreeFor(ranks, base));
+    }
+
+    static boolean areFreeFor(int ranks, int base)
+    {
+        return IntStream.range(base, base + PORTS_PER_RANK * ranks).allMatch(Ports::isFree);
+    }
+
+    private static int find(int count, IntPredicate valid)
     {
         for(int attempt = 0; attempt < 200; attempt++)
         {
             int base = ThreadLocalRandom.current().nextInt(12_000, 32_000 - count);
-            boolean free = true;
 
-            for(int i = 0; i < count && free; i++)
-                free = isFree(base + i);
-
-            if(free)
+            if(valid.test(base))
                 return base;
         }
 
