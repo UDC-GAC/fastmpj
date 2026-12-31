@@ -182,7 +182,7 @@ class ExchangeOrderTest
     {
         force("alltoall", Intracomm.NB1_ALLTOALL);
         comm.Alltoall(new int[4], 0, 1, MPI.INT, new int[4], 0, 1, MPI.INT);
-        assertEquals(java.util.Arrays.asList("isend 0", "irecv 0", "isend 2", "irecv 2", "isend 3", "irecv 3", "wait isend 0", "wait isend 2", "wait isend 3", "wait irecv 0", "wait irecv 2", "wait irecv 3"),
+        assertEquals(java.util.Arrays.asList("irecv 0", "irecv 3", "irecv 2", "isend 2", "isend 3", "isend 0", "wait isend 2", "wait isend 3", "wait isend 0", "wait irecv 0", "wait irecv 3", "wait irecv 2"),
                 device.events);
     }
 
@@ -191,7 +191,7 @@ class ExchangeOrderTest
     {
         force("alltoallv", Intracomm.NB1_ALLTOALLV);
         comm.Alltoallv(new int[4], 0, new int[] {1, 1, 1, 1}, new int[] {0, 1, 2, 3}, MPI.INT, new int[4], 0, new int[] {1, 1, 1, 1}, new int[] {0, 1, 2, 3}, MPI.INT);
-        assertEquals(java.util.Arrays.asList("isend 0", "irecv 0", "isend 2", "irecv 2", "isend 3", "irecv 3", "wait isend 0", "wait isend 2", "wait isend 3", "wait irecv 0", "wait irecv 2", "wait irecv 3"),
+        assertEquals(java.util.Arrays.asList("irecv 0", "irecv 3", "irecv 2", "isend 2", "isend 3", "isend 0", "wait isend 2", "wait isend 3", "wait isend 0", "wait irecv 0", "wait irecv 3", "wait irecv 2"),
                 device.events);
     }
 
@@ -306,6 +306,30 @@ class ExchangeOrderTest
     }
 
     @Test
+    void theNonBlockingAlltoallvStartsWithADifferentDestinationInEachProcess() throws MPIException
+    {
+        force("alltoallv", Intracomm.NB_ALLTOALLV);
+        alltoallvOfInts();
+        assertEquals(java.util.Arrays.asList("isend 2", "isend 3", "isend 0", "recv 0", "recv 3", "recv 2", "wait isend 2", "wait isend 3", "wait isend 0"), device.events);
+    }
+
+    /** The same with the blocking sends that follow all the receives (72 and 82, also what 71 and 81 do on a device that copies) */
+    @Test
+    void theBlockingSendsAfterTheReceivesStartWithADifferentDestinationInEachProcess() throws MPIException
+    {
+        List<String> expected = java.util.Arrays.asList("irecv 0", "irecv 3", "irecv 2", "send 2", "send 3", "send 0", "wait irecv 0", "wait irecv 3", "wait irecv 2");
+
+        force("alltoall", Intracomm.NB2_ALLTOALL);
+        alltoallOfInts(1);
+        assertEquals(expected, device.events);
+
+        device.events.clear();
+        force("alltoallv", Intracomm.NB2_ALLTOALLV);
+        alltoallvOfInts();
+        assertEquals(expected, device.events);
+    }
+
+    @Test
     void objectsAreSentWithNonBlockingSendsInTheRingOfReduceScatter() throws MPIException
     {
         User_function nothing = new User_function()
@@ -331,6 +355,11 @@ class ExchangeOrderTest
         comm.Alltoall(new int[count * SIZE], 0, count, MPI.INT, new int[count * SIZE], 0, count, MPI.INT);
     }
 
+    private void alltoallvOfInts() throws MPIException
+    {
+        comm.Alltoallv(new int[4], 0, new int[] {1, 1, 1, 1}, new int[] {0, 1, 2, 3}, MPI.INT, new int[4], 0, new int[] {1, 1, 1, 1}, new int[] {0, 1, 2, 3}, MPI.INT);
+    }
+
     private void checkReceivesFirst()
     {
         assertFalse(device.events.stream().anyMatch(e -> e.startsWith("recv ")), "no blocking receive: " + device.events);
@@ -343,7 +372,7 @@ class ExchangeOrderTest
     {
         device.eagerUpTo = Integer.MAX_VALUE;
         alltoallOfInts(1);
-        assertEquals(java.util.Arrays.asList("send 0", "send 2", "send 3", "recv 0", "recv 2", "recv 3"), device.events);
+        assertEquals(java.util.Arrays.asList("send 2", "send 3", "send 0", "recv 0", "recv 3", "recv 2"), device.events);
     }
 
     @Test
@@ -352,7 +381,7 @@ class ExchangeOrderTest
         // 16 ints are 64 bytes
         device.eagerUpTo = 64;
         alltoallOfInts(16);
-        assertEquals(java.util.Arrays.asList("send 0", "send 2", "send 3", "recv 0", "recv 2", "recv 3"), device.events);
+        assertEquals(java.util.Arrays.asList("send 2", "send 3", "send 0", "recv 0", "recv 3", "recv 2"), device.events);
 
         device.events.clear();
         device.eagerUpTo = 63;
