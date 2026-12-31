@@ -20,6 +20,13 @@ import mpi.MPI;
 
 public class SMDevice extends Device
 {
+    /**
+     * The protocol switch limit when the user does not choose one. An eager message that arrives before its receive is copied twice, the first time to a new
+     * array, and one of the rendezvous protocol once, so a limit of 64 KiB (the one of the devices that use a network) made most of the collectives slower.
+     * With 4 KiB the messages of 6 to 8 KiB of Reduce and Allreduce are slower.
+     */
+    private static final int DEFAULT_PSL = 8*1024;
+
     int nthreads;
     static int myrank;
 
@@ -63,7 +70,7 @@ public class SMDevice extends Device
         this.nthreads = DeviceUtil.getNprocs();
         LOG.log(Level.DEBUG, () -> "Class path of the rank: rank=" + myrank + ", jvm=" + System.getProperty("java.class.path") + ", thread=" + threadClassPath());
 
-        int psl = DeviceUtil.getPsl();
+        int psl = DeviceUtil.getPsl(DEFAULT_PSL);
         ProcessID[] pids = SMDeviceUtils.init(this.nthreads, SMDevice.myrank, psl);
 
         return pids;

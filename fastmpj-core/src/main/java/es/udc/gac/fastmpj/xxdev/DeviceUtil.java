@@ -67,16 +67,20 @@ public class DeviceUtil
 
     /**
      * Largest protocol switch limit of any device: a device sizes its buffers as the limit plus the header of a message, and that sum has to fit in an
-     * {@code int}. A device whose resources need a smaller one says so with {@link #getPsl(int, int)}.
+     * {@code int}. A device whose resources need a smaller one says so with {@link #getPsl(int, int, int)}.
      */
     public static final int MAX_PSL = 1 << 30;
 
     private static final System.Logger LOG = System.getLogger(DeviceUtil.class.getName());
 
-    /** The protocol switch limit with the only limits that hold for every device: at least 1 byte and at most {@link #MAX_PSL}. */
-    public static int getPsl()
+    /**
+     * The protocol switch limit with the only limits that hold for every device: at least 1 byte and at most {@link #MAX_PSL}.
+     *
+     * @param defaultPsl the limit of the device, for a user who does not choose one
+     */
+    public static int getPsl(int defaultPsl)
     {
-        return getPsl(1, MAX_PSL);
+        return getPsl(defaultPsl, 1, MAX_PSL);
     }
 
     /**
@@ -84,10 +88,11 @@ public class DeviceUtil
      * the value is checked: a device says what its own resources need and uses the result, instead of each one deciding what to do with a value that
      * is out of range. A value outside the range is replaced by the nearest limit, and the user is told.
      *
+     * @param defaultPsl the limit of the device, for a user who does not choose one: the runtime gives a 0 then, because the best value depends on the device
      * @param min smallest limit that the device can work with, at least 1
      * @param max largest limit that the device can work with, at most {@link #MAX_PSL}
      */
-    public static int getPsl(int min, int max)
+    public static int getPsl(int defaultPsl, int min, int max)
     {
         String property = System.getProperty("xxdev.psl");
 
@@ -95,6 +100,10 @@ public class DeviceUtil
             throw new XxDevException("xxdev.Device initialization failed (#3)");
 
         int psl = Integer.parseInt(property);
+
+        if(psl == 0)
+            return defaultPsl;
+
         int used = Math.max(Math.max(min, 1), Math.min(psl, Math.min(max, MAX_PSL)));
 
         if(used != psl)

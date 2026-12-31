@@ -53,7 +53,7 @@ final class JobRunner
                 .option(OptionSpec.flag("display-binding", placement, "Print the core binding of each process").abbreviation("dbind"))
                 .option(OptionSpec.string("dev", "device", communication, "Communication device (default: " + FMPJRuntimeUtil.DEFAULT_DEVICE + ")"))
                 .option(OptionSpec.integer("dport", "port", 1, communication, "Initial port used by the device (default: " + FMPJRuntimeUtil.DEFAULT_DEVICE_PORT + ")").abbreviation("dp"))
-                .option(OptionSpec.integer("psl", "bytes", 1, communication, "Protocol switch limit (default: " + FMPJRuntimeUtil.DEFAULT_PSL + ")"))
+                .option(OptionSpec.integer("psl", "bytes", 1, communication, "Protocol switch limit (default: the one of the device)"))
                 .option(CommonOptions.port(communication))
                 .option(OptionSpec.string("cp", "path", environment, "Class path of the application; it can be repeated").alias("classpath").repeatable())
                 .option(OptionSpec.string("wdir", "dir", environment, "Working directory of the processes").abbreviation("wd"))

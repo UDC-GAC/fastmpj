@@ -22,9 +22,10 @@ Two options of `fmpjrun` apply to the devices that use the network:
 - `-dport <port>` is the first TCP port that the device uses (default 20000). `niodev` listens on two
   consecutive ports for each process of a node (three processes on one node use six ports, from `-dport`
   up), so those ports have to be free on every node.
-- `-psl <bytes>` is the protocol switch limit (default 65536): the message size above which the device
+- `-psl <bytes>` is the protocol switch limit: the message size above which the device
   changes from the eager protocol (the data goes with the message) to the rendezvous protocol (sender and
-  receiver agree before the data moves). `niodev`, `smdev` and `ibvdev` take it. For `ibvdev` it
+  receiver agree before the data moves). `niodev`, `smdev` and `ibvdev` take it. Each device has its own
+  default: 8192 bytes in `smdev`, and 65536 in `niodev` and `ibvdev`. For `ibvdev` it
   is the value of `IBVX_RNDV_THRESHOLD` (see [ibvx.md](ibvx.md)), so with the default of `-psl` the threshold
   is 64 KiB, not the 32 KiB that IBVX has when it is used on its own; `ibvdev` accepts from 24 bytes to
   256 KiB (the range of IBVX), and a value outside it is changed to the nearest limit with a warning, so the
@@ -115,9 +116,13 @@ fmpjrun -np 8 -dev smdev -cp app.jar -class my.App
 Because all the ranks live in one JVM, they share its heap: give it enough memory (`-Xmx` before `-class`,
 see [JVM options](#jvm-options)).
 
-A message of up to `-psl` bytes (65536 by default, see the options at the top of this page) is sent eagerly: the device copies
+A message of up to `-psl` bytes (8192 by default, see the options at the top of this page) is sent eagerly: the device copies
 it and the send is complete at once, whether or not the receive has been posted. A longer one is sent with the rendezvous
 protocol and the send completes when the receiver takes it.
+
+An eager message that arrives before its receive is copied twice, so a larger limit makes most of the collectives slower.
+`Allreduce` and `Reduce` of 12 to 64 KiB with few processes can be the exception: if a program depends on them, try
+`-psl 65536`, which was the default up to FastMPJ 2.0.
 
 ## mpidev
 

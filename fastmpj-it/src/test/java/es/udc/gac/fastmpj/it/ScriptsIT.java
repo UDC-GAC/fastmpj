@@ -490,7 +490,7 @@ class ScriptsIT
         Result result = runWithStandIn(fastmpj, "fmpjrun-ext", "-spawner", "mpi", "-dev", "niodev", "-class", "some.App", "a b", "it's", "", "-dev", "smdev", "-nt", "7", "-h", "$HOME", "*");
 
         assertEquals(0, result.exitCode(), result.toString());
-        assertEquals(List.of("niodev", "1", "65536", "20000", "mpi", "some.App", "a b", "it's", "", "-dev", "smdev", "-nt", "7", "-h", "$HOME", "*"), runtimeArguments(arguments(result)));
+        assertEquals(List.of("niodev", "1", "0", "20000", "mpi", "some.App", "a b", "it's", "", "-dev", "smdev", "-nt", "7", "-h", "$HOME", "*"), runtimeArguments(arguments(result)));
     }
 
     @Test
@@ -538,7 +538,7 @@ class ScriptsIT
 
         assertTrue(userClassPath.startsWith("-Duser.classpath=/app dir:" + work.toRealPath() + ":"), userClassPath);
         assertTrue(userClassPath.endsWith("mpj-examples.jar"), userClassPath);
-        assertEquals(List.of("smdev", "2", "65536", "20000", "mpi", "some.App"), runtimeArguments(args));
+        assertEquals(List.of("smdev", "2", "0", "20000", "mpi", "some.App"), runtimeArguments(args));
     }
 
     @Test
@@ -555,7 +555,7 @@ class ScriptsIT
         Path jar = work.toRealPath().resolve("app.jar");
 
         assertTrue(after(args, "-cp").endsWith(":" + jar), args.toString());
-        assertEquals(List.of("niodev", "1", "65536", "20000", "mpi", jar.toString(), "arg 1"), runtimeArguments(args));
+        assertEquals(List.of("niodev", "1", "0", "20000", "mpi", jar.toString(), "arg 1"), runtimeArguments(args));
     }
 
     @Test
@@ -619,7 +619,7 @@ class ScriptsIT
         Result result = runWithStandIn(fastmpj, "fmpjrun-ext", "-spawner", "mpi", "-class", "some.App", "-dport", "0", "-nt", "x");
 
         assertEquals(0, result.exitCode(), result.toString());
-        assertEquals(List.of("niodev", "1", "65536", "20000", "mpi", "some.App", "-dport", "0", "-nt", "x"), runtimeArguments(arguments(result)));
+        assertEquals(List.of("niodev", "1", "0", "20000", "mpi", "some.App", "-dport", "0", "-nt", "x"), runtimeArguments(arguments(result)));
     }
 
     /**

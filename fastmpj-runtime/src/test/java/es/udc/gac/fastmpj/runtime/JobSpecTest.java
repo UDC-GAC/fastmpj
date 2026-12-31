@@ -29,7 +29,7 @@ class JobSpecTest
         assertEquals(FMPJRuntimeUtil.DEFAULT_NP, spec.nprocs());
         assertEquals(FMPJRuntimeUtil.DEFAULT_DEVICE, spec.device());
         assertEquals(FMPJRuntimeUtil.DEFAULT_DEVICE_PORT, spec.devicePort());
-        assertEquals(FMPJRuntimeUtil.DEFAULT_PSL, spec.psl());
+        assertEquals(0, spec.psl(), "the device chooses the limit");
         assertEquals(System.getProperty("user.dir"), spec.wdir());
         assertEquals(FMPJRuntimeUtil.CPU_BINDING_NONE, spec.cpuBinding());
         assertFalse(spec.displayBinding());

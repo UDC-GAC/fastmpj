@@ -40,7 +40,8 @@ public class FMPJRuntimeUtil
     static final FMPJAllocationStrategy DEFAULT_ALLOCATION_STRATEGY = new FMPJAllocationFillupStrategy();
     public static final String JAVA_LIBRARY_PATH = "-Djava.library.path=";
     static final String DEFAULT_DEVICE = "niodev";
-    static final int DEFAULT_PSL = 64*1024;
+    /** The user did not choose a protocol switch limit: each device has its own */
+    static final int DEVICE_PSL = 0;
     static final int DEFAULT_DEVICE_PORT = 20000;
 
     private FMPJRuntimeUtil()
@@ -104,7 +105,7 @@ public class FMPJRuntimeUtil
 
         System.out.println("# Device          : <"+spec.device()+">");
         System.out.println("# Number of cores : <"+spec.nprocs()+">");
-        System.out.println("# PSL (bytes)     : <"+spec.psl()+">");
+        System.out.println("# PSL (bytes)     : <"+(spec.psl() == DEVICE_PSL ? "device default" : spec.psl())+">");
         System.out.println(FMPJRuntimeUtil.getSeparator());
 
         if(spec.className()!=null)

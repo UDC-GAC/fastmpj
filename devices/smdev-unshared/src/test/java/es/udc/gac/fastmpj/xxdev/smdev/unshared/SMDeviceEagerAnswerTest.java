@@ -20,6 +20,41 @@ class SMDeviceEagerAnswerTest
     void finish()
     {
         SMDeviceUtils.finish();
+
+        for(String property : new String[] {"mpj.rank", "mpj.nprocs", "xxdev.psl"})
+            System.clearProperty(property);
+    }
+
+    /** Starts the device as the runtime does, with this value of the limit: 0 is what it gives when the user did not choose one. */
+    private static SMDevice started(String psl)
+    {
+        System.setProperty("mpj.rank", "0");
+        System.setProperty("mpj.nprocs", "1");
+        System.setProperty("xxdev.psl", psl);
+
+        SMDevice device = new SMDevice();
+
+        device.init(new String[0]);
+
+        return device;
+    }
+
+    @Test
+    void withoutALimitOfTheUserTheDeviceUsesItsOwn()
+    {
+        SMDevice device = started("0");
+
+        assertTrue(device.sendCompletesBeforeReceive(8192));
+        assertFalse(device.sendCompletesBeforeReceive(8193));
+    }
+
+    @Test
+    void theLimitOfTheUserWins()
+    {
+        SMDevice device = started("65536");
+
+        assertTrue(device.sendCompletesBeforeReceive(65536));
+        assertFalse(device.sendCompletesBeforeReceive(65537));
     }
 
     @Test

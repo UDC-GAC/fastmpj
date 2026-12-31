@@ -58,7 +58,7 @@ public final class JobSpec
     public static final class Builder
     {
         private int nprocs = FMPJRuntimeUtil.DEFAULT_NP;
-        private int psl = FMPJRuntimeUtil.DEFAULT_PSL;
+        private int psl = FMPJRuntimeUtil.DEVICE_PSL;
         private int devicePort = FMPJRuntimeUtil.DEFAULT_DEVICE_PORT;
         private String device = FMPJRuntimeUtil.DEFAULT_DEVICE;
         private String wdir = System.getProperty("user.dir");
@@ -201,6 +201,7 @@ public final class JobSpec
         return nprocs;
     }
 
+    /** The protocol switch limit in bytes, or 0 if the user did not choose one and the device uses its own */
     public int psl()
     {
         return psl;
