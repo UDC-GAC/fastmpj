@@ -86,6 +86,25 @@ class LocalRunIT
         assertTrue(result.contains("Hello World from 1 of 2"), result.toString());
     }
 
+    /** The runtime does not know the protocol switch limit of each device, so it only shows the one that the user chose */
+    @ParameterizedTest
+    @ValueSource(strings = {"niodev", "smdev"})
+    void theHeaderSaysWhoChoseTheProtocolSwitchLimit(String device)
+    {
+        List<String> command = List.of("-np", "2", "-dev", device, "-dport", String.valueOf(Ports.freeRange(2)), "-class", "es.udc.gac.fastmpj.examples.HelloWorld");
+        Result result = fastmpj.runIn(tmp, TIMEOUT, "fmpjrun", command.toArray(new String[0]));
+
+        assertEquals(0, result.exitCode(), result.toString());
+        assertTrue(result.contains("# PSL (bytes)     : <device default>"), result.toString());
+
+        List<String> withLimit = new ArrayList<>(List.of("-psl", "1000"));
+        withLimit.addAll(command);
+        result = fastmpj.runIn(tmp, TIMEOUT, "fmpjrun", withLimit.toArray(new String[0]));
+
+        assertEquals(0, result.exitCode(), result.toString());
+        assertTrue(result.contains("# PSL (bytes)     : <1000>"), result.toString());
+    }
+
     @Test
     void theCommandsRunWithTheJdkThatWasAskedFor()
     {

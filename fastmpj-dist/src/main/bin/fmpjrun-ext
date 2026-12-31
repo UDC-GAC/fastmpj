@@ -29,7 +29,7 @@ usage()
   -dport <arg0>
 	Initial device port (default is 20000)
   -psl <arg0>
-	Protocol Switch Limit value in bytes (default is 65536)
+	Protocol Switch Limit value in bytes (default is the one of the device)
   -cp <arg0>
 	Class path of the application. It can be repeated
   -h, --help
@@ -85,7 +85,8 @@ SPAWNER=
 DEVICE=niodev
 NTHREADS=1
 DPORT=20000
-PSL=65536
+# 0 is the limit of the device
+PSL=0
 APP=
 APP_JAR=
 

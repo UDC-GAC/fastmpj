@@ -46,6 +46,8 @@ public class NIODevice extends Device
     static int myRank;
     static int nprocs;
     static int myPort;
+    /** The protocol switch limit when the user does not choose one */
+    private static final int DEFAULT_PSL = 64*1024;
     static int psl;
 
     /* Java NIO stuff */
@@ -98,7 +100,7 @@ public class NIODevice extends Device
     {
         myRank = DeviceUtil.getRank();
         nprocs = DeviceUtil.getNprocs();
-        psl = DeviceUtil.getPsl();
+        psl = DeviceUtil.getPsl(DEFAULT_PSL);
         processNames = DeviceUtil.readMachineFile();
         port = DeviceUtil.getPort();
         pids = DeviceUtil.getPIDs();

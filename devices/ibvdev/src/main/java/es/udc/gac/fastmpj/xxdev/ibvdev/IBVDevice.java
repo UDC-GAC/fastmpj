@@ -38,6 +38,9 @@ public class IBVDevice extends Device
     static final int RNDV_THRESHOLD_MIN = 24;
     static final int RNDV_THRESHOLD_MAX = 262144;
 
+    /** The protocol switch limit when the user does not choose one */
+    static final int DEFAULT_PSL = 64*1024;
+
     private static ProcessID[] pids;
     private static Integer myRank;
     private static volatile int rendezvousThreshold = Integer.MAX_VALUE;
@@ -69,7 +72,7 @@ public class IBVDevice extends Device
         myRank = DeviceUtil.getRank();
         pids = DeviceUtil.getPIDs();
         Integer nprocs = DeviceUtil.getNprocs();
-        Integer psl = DeviceUtil.getPsl(RNDV_THRESHOLD_MIN, RNDV_THRESHOLD_MAX);
+        Integer psl = DeviceUtil.getPsl(DEFAULT_PSL, RNDV_THRESHOLD_MIN, RNDV_THRESHOLD_MAX);
         rendezvousThreshold = psl;
         Integer port = DeviceUtil.getPort();
         File machinesIBVX = new File(DeviceUtil.getMachineFile());

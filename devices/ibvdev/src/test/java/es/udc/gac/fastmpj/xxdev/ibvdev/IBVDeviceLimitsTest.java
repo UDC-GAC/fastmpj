@@ -39,4 +39,10 @@ class IBVDeviceLimitsTest
         assertEquals(limitInHeader("IBVX_RNDV_THRESHOLD_MIN"), IBVDevice.RNDV_THRESHOLD_MIN);
         assertEquals(limitInHeader("IBVX_RNDV_THRESHOLD_MAX"), IBVDevice.RNDV_THRESHOLD_MAX);
     }
+
+    @Test
+    void theLimitOfTheDeviceIsInItsRange()
+    {
+        assertTrue(IBVDevice.DEFAULT_PSL >= IBVDevice.RNDV_THRESHOLD_MIN && IBVDevice.DEFAULT_PSL <= IBVDevice.RNDV_THRESHOLD_MAX, "the default is " + IBVDevice.DEFAULT_PSL);
+    }
 }

@@ -194,7 +194,7 @@ class DeviceUtilTest
 
         assertEquals(3, DeviceUtil.getRank());
         assertEquals(5, DeviceUtil.getNprocs());
-        assertEquals(65536, DeviceUtil.getPsl());
+        assertEquals(65536, DeviceUtil.getPsl(1000));
         assertEquals("niodev", DeviceUtil.getDeviceName());
         assertEquals(20001, DeviceUtil.getPort());
         assertEquals("/some/file", DeviceUtil.getMachineFile());
@@ -251,7 +251,7 @@ class DeviceUtilTest
     {
         System.setProperty("xxdev.psl", "65536");
 
-        List<String> warnings = warningsOf(() -> assertEquals(65536, DeviceUtil.getPsl(24, 262144)));
+        List<String> warnings = warningsOf(() -> assertEquals(65536, DeviceUtil.getPsl(1000, 24, 262144)));
 
         assertTrue(warnings.isEmpty(), warnings.toString());
     }
@@ -261,7 +261,7 @@ class DeviceUtilTest
     {
         System.setProperty("xxdev.psl", "16");
 
-        List<String> warnings = warningsOf(() -> assertEquals(24, DeviceUtil.getPsl(24, 262144)));
+        List<String> warnings = warningsOf(() -> assertEquals(24, DeviceUtil.getPsl(1000, 24, 262144)));
 
         assertEquals(1, warnings.size(), warnings.toString());
         assertTrue(warnings.get(0).contains("16") && warnings.get(0).contains("24") && warnings.get(0).contains("262144"), warnings.get(0));
@@ -272,7 +272,7 @@ class DeviceUtilTest
     {
         System.setProperty("xxdev.psl", "1048576");
 
-        List<String> warnings = warningsOf(() -> assertEquals(262144, DeviceUtil.getPsl(24, 262144)));
+        List<String> warnings = warningsOf(() -> assertEquals(262144, DeviceUtil.getPsl(1000, 24, 262144)));
 
         assertEquals(1, warnings.size(), warnings.toString());
         assertTrue(warnings.get(0).contains("1048576") && warnings.get(0).contains("262144"), warnings.get(0));
@@ -282,26 +282,41 @@ class DeviceUtilTest
     void withoutLimitsOfItsOwnADeviceOnlyGetsTheTechnicalOnes()
     {
         System.setProperty("xxdev.psl", "1");
-        assertEquals(1, DeviceUtil.getPsl());
+        assertEquals(1, DeviceUtil.getPsl(1000));
 
         System.setProperty("xxdev.psl", String.valueOf(DeviceUtil.MAX_PSL));
-        assertEquals(DeviceUtil.MAX_PSL, DeviceUtil.getPsl());
-
-        System.setProperty("xxdev.psl", "0");
-        assertEquals(1, DeviceUtil.getPsl());
+        assertEquals(DeviceUtil.MAX_PSL, DeviceUtil.getPsl(1000));
 
         System.setProperty("xxdev.psl", String.valueOf(Integer.MAX_VALUE));
-        assertEquals(DeviceUtil.MAX_PSL, DeviceUtil.getPsl());
+        assertEquals(DeviceUtil.MAX_PSL, DeviceUtil.getPsl(1000));
     }
 
     @Test
     void theLimitsOfADeviceNeverGoBeyondTheTechnicalOnes()
     {
         System.setProperty("xxdev.psl", String.valueOf(Integer.MAX_VALUE));
-        assertEquals(DeviceUtil.MAX_PSL, DeviceUtil.getPsl(1, Integer.MAX_VALUE));
+        assertEquals(DeviceUtil.MAX_PSL, DeviceUtil.getPsl(1000, 1, Integer.MAX_VALUE));
 
         System.setProperty("xxdev.psl", "-3");
-        assertEquals(1, DeviceUtil.getPsl(-5, 100));
+        assertEquals(1, DeviceUtil.getPsl(50, -5, 100));
+    }
+
+    /** The runtime gives a 0 when the user did not choose a limit, and each device has its own: nothing was changed, so there is nothing to tell. */
+    @Test
+    void withoutALimitOfTheUserTheDeviceGetsItsOwnWithoutAWarning()
+    {
+        System.setProperty("xxdev.psl", "0");
+        System.setProperty("mpj.rank", "0");
+
+        List<String> warnings = new ArrayList<>();
+        List<String> notices = noticesOf(() -> warnings.addAll(warningsOf(() ->
+        {
+            assertEquals(8192, DeviceUtil.getPsl(8192));
+            assertEquals(65536, DeviceUtil.getPsl(65536, 24, 262144));
+        })));
+
+        assertEquals(List.of(), warnings);
+        assertEquals(List.of(), notices);
     }
 
     /** What the action writes to the standard error. */
@@ -331,17 +346,17 @@ class DeviceUtilTest
         System.setProperty("xxdev.psl", "1048576");
 
         System.setProperty("mpj.rank", "0");
-        List<String> first = noticesOf(() -> assertEquals(262144, DeviceUtil.getPsl(24, 262144)));
+        List<String> first = noticesOf(() -> assertEquals(262144, DeviceUtil.getPsl(1000, 24, 262144)));
 
         assertEquals(1, first.size(), first.toString());
         assertTrue(first.get(0).contains("1048576") && first.get(0).contains("262144"), first.get(0));
 
         System.setProperty("mpj.rank", "3");
-        assertEquals(List.of(), noticesOf(() -> assertEquals(262144, DeviceUtil.getPsl(24, 262144))));
+        assertEquals(List.of(), noticesOf(() -> assertEquals(262144, DeviceUtil.getPsl(1000, 24, 262144))));
 
         System.setProperty("xxdev.psl", "65536");
         System.setProperty("mpj.rank", "0");
-        assertEquals(List.of(), noticesOf(() -> assertEquals(65536, DeviceUtil.getPsl(24, 262144))));
+        assertEquals(List.of(), noticesOf(() -> assertEquals(65536, DeviceUtil.getPsl(1000, 24, 262144))));
     }
 
     /** The lines of the notice of FastMPJ; the logger of java.util.logging may write the same warning to the standard error as well. */
@@ -355,7 +370,7 @@ class DeviceUtilTest
     {
         assertTrue(assertThrows(XxDevException.class, DeviceUtil::getRank).getMessage().contains("#1"));
         assertTrue(assertThrows(XxDevException.class, DeviceUtil::getNprocs).getMessage().contains("#2"));
-        assertTrue(assertThrows(XxDevException.class, DeviceUtil::getPsl).getMessage().contains("#3"));
+        assertTrue(assertThrows(XxDevException.class, () -> DeviceUtil.getPsl(1000)).getMessage().contains("#3"));
         assertTrue(assertThrows(XxDevException.class, DeviceUtil::getMachineFile).getMessage().contains("#4"));
         assertTrue(assertThrows(XxDevException.class, DeviceUtil::getDeviceName).getMessage().contains("#5"));
         assertTrue(assertThrows(XxDevException.class, DeviceUtil::getPort).getMessage().contains("#6"));

@@ -208,7 +208,7 @@ wait for its receive (the rendezvous protocol) always finds it posted, so it can
 device says that a send of that many bytes completes without the receive (`Device.sendCompletesBeforeReceive`: smdev up to
 `-psl` bytes, where the send is a copy in memory, and ibvdev up to its rendezvous threshold, where IBVX copies the message
 to a registered buffer and posts it) and the buffer holds primitives, it runs the schedule of FastMPJ 1.0_7
-instead: every send to the others in rank order and then every receive, which was up to 1.9 times faster with 4 processes
+instead: every send to the others, starting at the next process, and then every receive, which was up to 1.9 times faster with 4 processes
 and messages from 1 B to 1 KiB (measured on one machine). The size that counts is that of one message in bytes (`sendcount` times the size of the
 datatype), not the `sendcount` of the table. Arrays of objects always keep the first schedule.
 
