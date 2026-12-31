@@ -2988,22 +2988,22 @@ public class Intracomm extends Comm
 
         /*
          * A device whose sends of this size complete without the receive (smdev: a copy in memory) cannot deadlock if every process
-         * sends to all the others, in rank order, and only then receives, as FastMPJ 1.0_7 did, and that costs less than posting the
-         * receives first (about half the time with 4 processes and messages of 1 B to 1 KiB). With any other device that order hangs as
-         * soon as a send waits for its receive.
+         * sends to all the others and only then receives, as FastMPJ 1.0_7 did, and that costs less than posting the receives first
+         * (about half the time with 4 processes and messages of 1 B to 1 KiB). With any other device that hangs as soon as a send
+         * waits for its receive. The sends start at the next process, see nbFTAlltoall.
          */
         if(sendCompletesBeforeReceive(sendbuf, sendcount, sendtype))
         {
-            for (int i = 0; i < size; i++)
+            for (int k = 1; k < size; k++)
             {
-                if (i != me)
-                    send(sendbuf, sendoffset + i * sendcount, sendcount, sendtype, i, ALLTOALL_TAG, contextColls);
+                int dest = (me + k) % size;
+                send(sendbuf, sendoffset + dest * sendcount, sendcount, sendtype, dest, ALLTOALL_TAG, contextColls);
             }
 
-            for (int i = 0; i < size; i++)
+            for (int k = 1; k < size; k++)
             {
-                if (i != me)
-                    recv(recvbuf, recvoffset + i * recvcount, recvcount, recvtype, i, ALLTOALL_TAG, contextColls);
+                int source = (me - k + size) % size;
+                recv(recvbuf, recvoffset + source * recvcount, recvcount, recvtype, source, ALLTOALL_TAG, contextColls);
             }
 
             System.arraycopy(sendbuf, sendoffset + me * sendcount, recvbuf, recvoffset + me * recvcount, recvcount*recvtype.Size());
@@ -3042,7 +3042,8 @@ public class Intracomm extends Comm
     /**
      * Non-Blocking FT Alltoall version 1
      * <p>
-     * Every process posts a non-blocking send and a non-blocking receive for each of the others, so the sends overlap. A device that
+     * Every process posts all the receives and then a non-blocking send to each of the others, so the sends overlap; they start at the
+     * next process, see {@link #nbFTAlltoall}. With the receives posted first, a message goes straight to its array. A device that
      * copies the data of its non-blocking calls pays two copies per message that way, and runs the schedule of version 2 (all the
      * receives, then blocking sends, one copy at most) instead.
      */
@@ -3063,43 +3064,29 @@ public class Intracomm extends Comm
 
         Request reqs[] = new Request[size];
         Request reqr[] = new Request[size];
-        int soffset = -1, scount = -1, roffset = -1, rcount = -1;
 
-        for (int i = 0; i < size; i++)
+        for (int k = 1; k < size; k++)
         {
-            if (i != me)
-            {
-                reqs[i] = isend(sendbuf, sendoffset, sendcount, sendtype, i, ALLTOALL_TAG, contextColls);
-                reqr[i] = irecv(recvbuf, recvoffset, recvcount, recvtype, i, ALLTOALL_TAG, contextColls);
-            }
-            else
-            {
-                soffset = sendoffset;
-                scount = sendcount;
-                roffset = recvoffset;
-                rcount = recvcount;
-            }
-            sendoffset += sendcount;
-            recvoffset += recvcount;
+            int source = (me - k + size) % size;
+            reqr[k] = irecv(recvbuf, recvoffset + source * recvcount, recvcount, recvtype, source, ALLTOALL_TAG, contextColls);
         }
-        //copy from sendbuffer to recvbuffer ...
-        if (scount != rcount)
+
+        for (int k = 1; k < size; k++)
+        {
+            int dest = (me + k) % size;
+            reqs[k] = isend(sendbuf, sendoffset + dest * sendcount, sendcount, sendtype, dest, ALLTOALL_TAG, contextColls);
+        }
+
+        if (sendcount != recvcount)
             throw error(new MPIErrIntern("nb1FTAlltoall: rcount is not equal to scount, this should never happen..."));
 
-        System.arraycopy(sendbuf, soffset, recvbuf, roffset, rcount*recvtype.Size());
+        System.arraycopy(sendbuf, sendoffset + me * sendcount, recvbuf, recvoffset + me * recvcount, recvcount*recvtype.Size());
 
-        for (int i = 0; i < size; i++)
-        {
-            if (i == me)
-                continue;
-            reqs[i].Wait();
-        }
-        for (int i = 0; i < size; i++)
-        {
-            if (i == me)
-                continue;
-            reqr[i].Wait();
-        }
+        for (int k = 1; k < size; k++)
+            reqs[k].Wait();
+
+        for (int k = 1; k < size; k++)
+            reqr[k].Wait();
     }
 
     /**
@@ -3124,23 +3111,29 @@ public class Intracomm extends Comm
 
         Request req[] = new Request[size];
 
-        /* All the receives are posted before the first (blocking) send: a send to a process that has not started its receives could wait for ever */
-        for (int i = 0; i < size; i++)
-            if (i != me)
-                req[i] = irecv(recvbuf, recvoffset + i * recvcount, recvcount, recvtype, i, ALLTOALL_TAG, contextColls);
+        /*
+         * All the receives are posted before the first (blocking) send: a send to a process that has not started its receives could wait
+         * for ever. The sends start at the next process, see nbFTAlltoall.
+         */
+        for (int k = 1; k < size; k++)
+        {
+            int source = (me - k + size) % size;
+            req[k] = irecv(recvbuf, recvoffset + source * recvcount, recvcount, recvtype, source, ALLTOALL_TAG, contextColls);
+        }
 
-        for (int i = 0; i < size; i++)
-            if (i != me)
-                send(sendbuf, sendoffset + i * sendcount, sendcount, sendtype, i, ALLTOALL_TAG, contextColls);
+        for (int k = 1; k < size; k++)
+        {
+            int dest = (me + k) % size;
+            send(sendbuf, sendoffset + dest * sendcount, sendcount, sendtype, dest, ALLTOALL_TAG, contextColls);
+        }
 
         if (sendcount != recvcount)
             throw error(new MPIErrIntern("nb2FTAlltoall: rcount is not equal to scount, this should never happen..."));
 
         System.arraycopy(sendbuf, sendoffset + me * sendcount, recvbuf, recvoffset + me * recvcount, recvcount*recvtype.Size());
 
-        for (int i = 0; i < size; i++)
-            if (i != me)
-                req[i].Wait();
+        for (int k = 1; k < size; k++)
+            req[k].Wait();
     }
 
     /**
@@ -3306,41 +3299,29 @@ public class Intracomm extends Comm
 
         Request reqs[] = new Request[size];
         Request reqr[] = new Request[size];
-        int soffset = -1, scount = -1, roffset = -1, rcount = -1;
 
-        for (int i = 0; i < size; i++)
+        for (int k = 1; k < size; k++)
         {
-            if (i != me)
-            {
-                reqs[i] = isend(sendbuf, sendoffset + sdispls[i], sendcounts[i], sendtype, i, ALLTOALLV_TAG, contextColls);
-                reqr[i] = irecv(recvbuf, recvoffset + rdispls[i], recvcounts[i], recvtype, i, ALLTOALLV_TAG, contextColls);
-            }
-            else
-            {
-                soffset = sendoffset + sdispls[i];
-                scount = sendcounts[i];
-                roffset = recvoffset + rdispls[i];
-                rcount = recvcounts[i];
-            }
+            int source = (me - k + size) % size;
+            reqr[k] = irecv(recvbuf, recvoffset + rdispls[source], recvcounts[source], recvtype, source, ALLTOALLV_TAG, contextColls);
         }
-        //copy from sendbuffer to recvbuffer ...
-        if (scount != rcount)
+
+        for (int k = 1; k < size; k++)
+        {
+            int dest = (me + k) % size;
+            reqs[k] = isend(sendbuf, sendoffset + sdispls[dest], sendcounts[dest], sendtype, dest, ALLTOALLV_TAG, contextColls);
+        }
+
+        if (sendcounts[me] != recvcounts[me])
             throw error(new MPIErrIntern("nb1FTAlltoallv: rcount is not equal to scount, this should never happen..."));
 
-        System.arraycopy(sendbuf, soffset, recvbuf, roffset, rcount*recvtype.Size());
+        System.arraycopy(sendbuf, sendoffset + sdispls[me], recvbuf, recvoffset + rdispls[me], recvcounts[me]*recvtype.Size());
 
-        for (int i = 0; i < size; i++)
-        {
-            if (i == me)
-                continue;
-            reqs[i].Wait();
-        }
-        for (int i = 0; i < size; i++)
-        {
-            if (i == me)
-                continue;
-            reqr[i].Wait();
-        }
+        for (int k = 1; k < size; k++)
+            reqs[k].Wait();
+
+        for (int k = 1; k < size; k++)
+            reqr[k].Wait();
     }
 
     /**
@@ -3368,26 +3349,29 @@ public class Intracomm extends Comm
         Request req[] = new Request[size];
 
         /* All the receives are posted before the first (blocking) send, see nb2FTAlltoall */
-        for (int i = 0; i < size; i++)
-            if (i != me)
-                req[i] = irecv(recvbuf, recvoffset + rdispls[i], recvcounts[i], recvtype, i, ALLTOALLV_TAG, contextColls);
+        for (int k = 1; k < size; k++)
+        {
+            int source = (me - k + size) % size;
+            req[k] = irecv(recvbuf, recvoffset + rdispls[source], recvcounts[source], recvtype, source, ALLTOALLV_TAG, contextColls);
+        }
 
-        for (int i = 0; i < size; i++)
-            if (i != me)
-                send(sendbuf, sendoffset + sdispls[i], sendcounts[i], sendtype, i, ALLTOALLV_TAG, contextColls);
+        for (int k = 1; k < size; k++)
+        {
+            int dest = (me + k) % size;
+            send(sendbuf, sendoffset + sdispls[dest], sendcounts[dest], sendtype, dest, ALLTOALLV_TAG, contextColls);
+        }
 
         if (sendcounts[me] != recvcounts[me])
             throw error(new MPIErrIntern("nb2FTAlltoallv: rcount is not equal to scount, this should never happen..."));
 
         System.arraycopy(sendbuf, sendoffset + sdispls[me], recvbuf, recvoffset + rdispls[me], recvcounts[me]*recvtype.Size());
 
-        for (int i = 0; i < size; i++)
-            if (i != me)
-                req[i].Wait();
+        for (int k = 1; k < size; k++)
+            req[k].Wait();
     }
 
     /**
-     * Non-Blocking FT Alltoall
+     * Non-Blocking FT Alltoallv, with the order of {@link #nbFTAlltoall}
      */
     private void nbFTAlltoallv(Object sendbuf,
             int sendoffset,
@@ -3401,43 +3385,26 @@ public class Intracomm extends Comm
             Datatype recvtype, int me, int size) throws MPIException
     {
         Request req[] = new Request[size];
-        int soffset = -1, scount = -1, roffset = -1, rcount = -1;
 
-        for (int i = 0; i < size; i++)
+        for (int k = 1; k < size; k++)
         {
-            if (i != me)
-                req[i] = isend(sendbuf, sendoffset + sdispls[i], sendcounts[i], sendtype, i, ALLTOALLV_TAG, contextColls);
-            else
-            {
-                soffset = sendoffset + sdispls[i];
-                scount = sendcounts[i];
-            }
+            int dest = (me + k) % size;
+            req[k] = isend(sendbuf, sendoffset + sdispls[dest], sendcounts[dest], sendtype, dest, ALLTOALLV_TAG, contextColls);
         }
 
-        for (int i = 0; i < size; i++)
+        for (int k = 1; k < size; k++)
         {
-            if (i != me)
-                recv(recvbuf, recvoffset + rdispls[i], recvcounts[i], recvtype, i, ALLTOALLV_TAG, contextColls);
-            else
-            {
-                roffset = recvoffset + rdispls[i];
-                rcount = recvcounts[i];
-            }
+            int source = (me - k + size) % size;
+            recv(recvbuf, recvoffset + rdispls[source], recvcounts[source], recvtype, source, ALLTOALLV_TAG, contextColls);
         }
 
-        //copy from sendbuffer to recvbuffer ...
-        if (scount != rcount)
+        if (sendcounts[me] != recvcounts[me])
             throw error(new MPIErrIntern("nbFTAlltoallv: rcount is not equal to scount, this should never happen..."));
 
-        System.arraycopy(sendbuf, soffset, recvbuf, roffset, rcount*recvtype.Size());
+        System.arraycopy(sendbuf, sendoffset + sdispls[me], recvbuf, recvoffset + rdispls[me], recvcounts[me]*recvtype.Size());
 
-        for (int i = 0; i < size; i++)
-        {
-            if (i == me)
-                continue;
-
-            req[i].Wait();
-        }
+        for (int k = 1; k < size; k++)
+            req[k].Wait();
     }
     /* END ALLTOALLV */
 
