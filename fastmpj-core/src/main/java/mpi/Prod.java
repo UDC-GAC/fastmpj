@@ -54,57 +54,99 @@ class Prod extends Op
 
     private void perform(byte[] inbuf, int inoffset, byte[] outbuf, int outoffset, int count)
     {
-        int i;
-
-        for(i=0;i<count;i++)
-            outbuf[outoffset+i]*=inbuf[inoffset+i];
+        if(inoffset == outoffset)
+        {
+            for(int i=inoffset; i<inoffset+count; i++)
+                outbuf[i]*=inbuf[i];
+        }
+        else
+        {
+            for(int i=0; i<count; i++)
+                outbuf[outoffset+i]*=inbuf[inoffset+i];
+        }
     }
 
     private void perform(char[] inbuf, int inoffset, char[] outbuf, int outoffset, int count)
     {
-        int i;
-
-        for(i=0;i<count;i++)
-            outbuf[outoffset+i]*=inbuf[inoffset+i];
+        if(inoffset == outoffset)
+        {
+            for(int i=inoffset; i<inoffset+count; i++)
+                outbuf[i]*=inbuf[i];
+        }
+        else
+        {
+            for(int i=0; i<count; i++)
+                outbuf[outoffset+i]*=inbuf[inoffset+i];
+        }
     }
 
     private void perform(short[] inbuf, int inoffset, short[] outbuf, int outoffset, int count)
     {
-        int i;
-
-        for(i=0;i<count;i++)
-            outbuf[outoffset+i]*=inbuf[inoffset+i];
+        if(inoffset == outoffset)
+        {
+            for(int i=inoffset; i<inoffset+count; i++)
+                outbuf[i]*=inbuf[i];
+        }
+        else
+        {
+            for(int i=0; i<count; i++)
+                outbuf[outoffset+i]*=inbuf[inoffset+i];
+        }
     }
 
     private void perform(int[] inbuf, int inoffset, int[] outbuf, int outoffset, int count)
     {
-        int i;
-
-        for(i=0;i<count;i++)
-            outbuf[outoffset+i]*=inbuf[inoffset+i];
+        if(inoffset == outoffset)
+        {
+            for(int i=inoffset; i<inoffset+count; i++)
+                outbuf[i]*=inbuf[i];
+        }
+        else
+        {
+            for(int i=0; i<count; i++)
+                outbuf[outoffset+i]*=inbuf[inoffset+i];
+        }
     }
 
     private void perform(long[] inbuf, int inoffset, long[] outbuf, int outoffset, int count)
     {
-        int i;
-
-        for(i=0;i<count;i++)
-            outbuf[outoffset+i]*=inbuf[inoffset+i];
+        if(inoffset == outoffset)
+        {
+            for(int i=inoffset; i<inoffset+count; i++)
+                outbuf[i]*=inbuf[i];
+        }
+        else
+        {
+            for(int i=0; i<count; i++)
+                outbuf[outoffset+i]*=inbuf[inoffset+i];
+        }
     }
 
     private void perform(float[] inbuf, int inoffset, float[] outbuf, int outoffset, int count)
     {
-        int i;
-
-        for(i=0;i<count;i++)
-            outbuf[outoffset+i]*=inbuf[inoffset+i];
+        if(inoffset == outoffset)
+        {
+            for(int i=inoffset; i<inoffset+count; i++)
+                outbuf[i]*=inbuf[i];
+        }
+        else
+        {
+            for(int i=0; i<count; i++)
+                outbuf[outoffset+i]*=inbuf[inoffset+i];
+        }
     }
 
     private void perform(double[] inbuf, int inoffset, double[] outbuf, int outoffset, int count)
     {
-        int i;
-
-        for(i=0;i<count;i++)
-            outbuf[outoffset+i]*=inbuf[inoffset+i];
+        if(inoffset == outoffset)
+        {
+            for(int i=inoffset; i<inoffset+count; i++)
+                outbuf[i]*=inbuf[i];
+        }
+        else
+        {
+            for(int i=0; i<count; i++)
+                outbuf[outoffset+i]*=inbuf[inoffset+i];
+        }
     }
 }

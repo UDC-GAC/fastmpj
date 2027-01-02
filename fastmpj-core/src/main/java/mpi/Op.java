@@ -57,6 +57,11 @@ public class Op
         return function;
     }
 
+    /*
+     * Leaves in outbuf the combination of the items of both buffers. Most of the predefined operations have a loop with only one index for two equal offsets,
+     * the usual case, because the JIT compiler does not use vector instructions if each array has its own offset. MAX and MIN do not use Math.max and Math.min
+     * with float and double, because the result would change with NaN and -0.0
+     */
     void perform(Object inbuf, int inoffset, Object outbuf, int outoffset,
             int count, Datatype datatype)
     {
