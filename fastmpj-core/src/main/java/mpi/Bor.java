@@ -54,41 +54,71 @@ class Bor extends Op
 
     private void perform(byte[] inbuf, int inoffset, byte[] outbuf, int outoffset, int count)
     {
-        int i;
-
-        for(i=0;i<count;i++)
-             outbuf[outoffset+i] = (byte) (inbuf[inoffset+i] | outbuf[outoffset+i]);
+        if(inoffset == outoffset)
+        {
+            for(int i=inoffset; i<inoffset+count; i++)
+                outbuf[i] = (byte) (inbuf[i] | outbuf[i]);
+        }
+        else
+        {
+            for(int i=0; i<count; i++)
+                outbuf[outoffset+i] = (byte) (inbuf[inoffset+i] | outbuf[outoffset+i]);
+        }
     }
 
     private void perform(char[] inbuf, int inoffset, char[] outbuf, int outoffset, int count)
     {
-        int i;
-
-        for(i=0;i<count;i++)
-             outbuf[outoffset+i] = (char) (inbuf[inoffset+i] | outbuf[outoffset+i]);
+        if(inoffset == outoffset)
+        {
+            for(int i=inoffset; i<inoffset+count; i++)
+                outbuf[i] = (char) (inbuf[i] | outbuf[i]);
+        }
+        else
+        {
+            for(int i=0; i<count; i++)
+                outbuf[outoffset+i] = (char) (inbuf[inoffset+i] | outbuf[outoffset+i]);
+        }
     }
 
     private void perform(short[] inbuf, int inoffset, short[] outbuf, int outoffset, int count)
     {
-        int i;
-
-        for(i=0;i<count;i++)
-             outbuf[outoffset+i] = (short) (inbuf[inoffset+i] | outbuf[outoffset+i]);
+        if(inoffset == outoffset)
+        {
+            for(int i=inoffset; i<inoffset+count; i++)
+                outbuf[i] = (short) (inbuf[i] | outbuf[i]);
+        }
+        else
+        {
+            for(int i=0; i<count; i++)
+                outbuf[outoffset+i] = (short) (inbuf[inoffset+i] | outbuf[outoffset+i]);
+        }
     }
 
     private void perform(int[] inbuf, int inoffset, int[] outbuf, int outoffset, int count)
     {
-        int i;
-
-        for(i=0;i<count;i++)
-             outbuf[outoffset+i] = (inbuf[inoffset+i] | outbuf[outoffset+i]);
+        if(inoffset == outoffset)
+        {
+            for(int i=inoffset; i<inoffset+count; i++)
+                outbuf[i] = (inbuf[i] | outbuf[i]);
+        }
+        else
+        {
+            for(int i=0; i<count; i++)
+                outbuf[outoffset+i] = (inbuf[inoffset+i] | outbuf[outoffset+i]);
+        }
     }
 
     private void perform(long[] inbuf, int inoffset, long[] outbuf, int outoffset, int count)
     {
-        int i;
-
-        for(i=0;i<count;i++)
-             outbuf[outoffset+i] = (inbuf[inoffset+i] | outbuf[outoffset+i]);
+        if(inoffset == outoffset)
+        {
+            for(int i=inoffset; i<inoffset+count; i++)
+                outbuf[i] = (inbuf[i] | outbuf[i]);
+        }
+        else
+        {
+            for(int i=0; i<count; i++)
+                outbuf[outoffset+i] = (inbuf[inoffset+i] | outbuf[outoffset+i]);
+        }
     }
 }

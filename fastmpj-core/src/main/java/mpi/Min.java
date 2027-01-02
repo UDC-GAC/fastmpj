@@ -54,56 +54,47 @@ class Min extends Op
 
     private void perform(byte[] inbuf, int inoffset, byte[] outbuf, int outoffset, int count)
     {
-        int i;
-
-        for(i=0;i<count;i++)
-        {
-            if (inbuf[inoffset+i]<outbuf[outoffset+i])
-                outbuf[outoffset+i] = inbuf[inoffset+i];
-        }
+        for(int i=0; i<count; i++)
+            outbuf[outoffset+i] = (byte) Math.min(inbuf[inoffset+i], outbuf[outoffset+i]);
     }
 
     private void perform(char[] inbuf, int inoffset, char[] outbuf, int outoffset, int count)
     {
-        int i;
-
-        for(i=0;i<count;i++)
-        {
-            if (inbuf[inoffset+i]<outbuf[outoffset+i])
-                outbuf[outoffset+i] = inbuf[inoffset+i];
-        }
+        for(int i=0; i<count; i++)
+            outbuf[outoffset+i] = (char) Math.min(inbuf[inoffset+i], outbuf[outoffset+i]);
     }
 
     private void perform(short[] inbuf, int inoffset, short[] outbuf, int outoffset, int count)
     {
-        int i;
-
-        for(i=0;i<count;i++)
-        {
-            if (inbuf[inoffset+i]<outbuf[outoffset+i])
-                outbuf[outoffset+i] = inbuf[inoffset+i];
-        }
+        for(int i=0; i<count; i++)
+            outbuf[outoffset+i] = (short) Math.min(inbuf[inoffset+i], outbuf[outoffset+i]);
     }
 
     private void perform(int[] inbuf, int inoffset, int[] outbuf, int outoffset, int count)
     {
-        int i;
-
-        for(i=0;i<count;i++)
+        if(inoffset == outoffset)
         {
-            if (inbuf[inoffset+i]<outbuf[outoffset+i])
-                outbuf[outoffset+i] = inbuf[inoffset+i];
+            for(int i=inoffset; i<inoffset+count; i++)
+                outbuf[i] = Math.min(inbuf[i], outbuf[i]);
+        }
+        else
+        {
+            for(int i=0; i<count; i++)
+                outbuf[outoffset+i] = Math.min(inbuf[inoffset+i], outbuf[outoffset+i]);
         }
     }
 
     private void perform(long[] inbuf, int inoffset, long[] outbuf, int outoffset, int count)
     {
-        int i;
-
-        for(i=0;i<count;i++)
+        if(inoffset == outoffset)
         {
-            if (inbuf[inoffset+i]<outbuf[outoffset+i])
-                outbuf[outoffset+i] = inbuf[inoffset+i];
+            for(int i=inoffset; i<inoffset+count; i++)
+                outbuf[i] = Math.min(inbuf[i], outbuf[i]);
+        }
+        else
+        {
+            for(int i=0; i<count; i++)
+                outbuf[outoffset+i] = Math.min(inbuf[inoffset+i], outbuf[outoffset+i]);
         }
     }
 

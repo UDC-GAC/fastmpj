@@ -55,9 +55,15 @@ class Lxor extends Op
 
     private void perform(boolean[] inbuf, int inoffset, boolean[] outbuf, int outoffset, int count)
     {
-        int i;
-
-        for(i=0;i<count;i++)
-             outbuf[outoffset+i] = inbuf[inoffset+i] ^ outbuf[outoffset+i];
+        if(inoffset == outoffset)
+        {
+            for(int i=inoffset; i<inoffset+count; i++)
+                outbuf[i] = inbuf[i] ^ outbuf[i];
+        }
+        else
+        {
+            for(int i=0; i<count; i++)
+                outbuf[outoffset+i] = inbuf[inoffset+i] ^ outbuf[outoffset+i];
+        }
     }
 }

@@ -126,11 +126,10 @@ class OpTest
      * Applies {@code op} to {@code count} items of {@code in} from {@code inoffset} (guarded on both sides) and of {@code inout} from {@code inoutoffset}, and checks that the
      * items of {@code inout} are {@code expected} and that what is around them has not changed.
      */
-    private static void check(Op op, String name, Datatype type, int[] in, int[] inout, int[] expected)
+    private static void check(Op op, String name, Datatype type, int[] in, int[] inout, int[] expected, int inoffset, int inoutoffset)
     {
         int unit = contains(PAIRS, type) ? 2 : 1;
         int count = in.length / unit;
-        int inoffset = 3, inoutoffset = 2;
         int[] inbuf = guarded(in, inoffset, 6), inoutbuf = guarded(inout, inoutoffset, 5), expectedbuf = guarded(expected, inoutoffset, 5);
         Object inArray = array(type, inbuf), inoutArray = array(type, inoutbuf), inCopy = array(type, inbuf);
 
@@ -138,6 +137,19 @@ class OpTest
 
         assertValues(array(type, expectedbuf), inoutArray, name + " on " + type.Get_name() + ": the items of the output buffer and what is around them");
         assertValues(inCopy, inArray, name + " on " + type.Get_name() + ": the input buffer must not change");
+    }
+
+    /**
+     * With different offsets and with the same one in the two buffers, because the operations have a loop for each case, and with the two operands the other way round: all the
+     * operations are commutative, and an item that is left out is only seen if the operation changes it.
+     */
+    private static void check(Op op, String name, Datatype type, int[] in, int[] inout, int[] expected)
+    {
+        for(int inoffset : new int[] {3, 2})
+        {
+            check(op, name + " with offsets " + inoffset + " and 2", type, in, inout, expected, inoffset, 2);
+            check(op, name + " with offsets " + inoffset + " and 2, the other way round", type, inout, in, expected, inoffset, 2);
+        }
     }
 
     private static int[] guarded(int[] items, int offset, int after)
@@ -153,9 +165,9 @@ class OpTest
     @Test
     void theNumericOperationsFoldItemByItem()
     {
-        int[] in = {3, 9, 4}, inout = {7, 2, 4};
-        Object[][] cases = {{MPI.MAX, "MAX", new int[] {7, 9, 4}}, {MPI.MIN, "MIN", new int[] {3, 2, 4}}, {MPI.SUM, "SUM", new int[] {10, 11, 8}},
-                {MPI.PROD, "PROD", new int[] {21, 18, 16}}};
+        int[] in = {3, 9, 4, 5}, inout = {7, 2, 4, 6};
+        Object[][] cases = {{MPI.MAX, "MAX", new int[] {7, 9, 4, 6}}, {MPI.MIN, "MIN", new int[] {3, 2, 4, 5}}, {MPI.SUM, "SUM", new int[] {10, 11, 8, 11}},
+                {MPI.PROD, "PROD", new int[] {21, 18, 16, 30}}};
 
         for(Object[] c : cases)
             for(Datatype type : NUMBERS)
@@ -177,11 +189,11 @@ class OpTest
     @Test
     void theLogicalOperationsWorkOnBooleans()
     {
-        int[] in = {1, 1, 0, 0}, inout = {1, 0, 1, 0};
+        int[] in = {1, 1, 0, 0}, inout = {0, 1, 0, 1};
 
-        check(MPI.LAND, "LAND", MPI.BOOLEAN, in, inout, new int[] {1, 0, 0, 0});
-        check(MPI.LOR, "LOR", MPI.BOOLEAN, in, inout, new int[] {1, 1, 1, 0});
-        check(MPI.LXOR, "LXOR", MPI.BOOLEAN, in, inout, new int[] {0, 1, 1, 0});
+        check(MPI.LAND, "LAND", MPI.BOOLEAN, in, inout, new int[] {0, 1, 0, 0});
+        check(MPI.LOR, "LOR", MPI.BOOLEAN, in, inout, new int[] {1, 1, 0, 1});
+        check(MPI.LXOR, "LXOR", MPI.BOOLEAN, in, inout, new int[] {1, 0, 0, 1});
     }
 
     /** Each pair is (value, location); the location of the maximum (minimum) that comes first wins a tie, in whichever buffer it is. */
