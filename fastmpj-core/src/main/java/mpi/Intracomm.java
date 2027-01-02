@@ -339,6 +339,10 @@ public class Intracomm extends Comm
      */
     private static final int optionAllreduce = NB_ALLREDUCE;
     /**
+     * With fewer processes than this, and not a power of two, an Allreduce in which each process sends its data to all the others can be faster than a reduce and a broadcast
+     */
+    private static final int ALLREDUCE_EXCHANGE_LIMIT = 8;
+    /**
      * Manual-selected algorithm for Reduce-Scatter
      */
     private static final int optionReducescatter = DUPLEX_REDUCESCATTER;
@@ -3679,7 +3683,7 @@ public class Intracomm extends Comm
         if((option==NB_BDE_ALLREDUCE || option==B_BDE_ALLREDUCE || option==BTe_ALLREDUCE) && (size != Integer.highestOneBit(size)))
         {
             if(SELECT_AUTO)
-                option = NB_ALLREDUCE;
+                option = size < ALLREDUCE_EXCHANGE_LIMIT ? NB_ALLREDUCE : DUPLEX_ALLREDUCE;
             else
                 throw error(new MPIErrIntern("Nprocs in BDE Allreduce/BT (Exotic) Allreduce must be equal to 2^p"));
         }

@@ -48,7 +48,7 @@ These are the values in the jar, which are also in the file that comes with the 
 | `Alltoall` | `alltoall` | 4096 | 64 | 73 | 70 | 70 | 70 |
 | `Alltoallv` | `alltoallv` | - | 32 | 81 | 80 | - | - |
 | `Reduce` | `reduce` | 4096 | 64 | 92 | 91 | 91 | 91 |
-| `Allreduce` | `allreduce` | 8192 | 32 | 104 | 103 | 104 | 103 |
+| `Allreduce` | `allreduce` | 4096 | 32 | 104 | 104 | 104 | 103 |
 | `Reduce_scatter` | `reducescatter` | 128 | 64 | 112 | 110 | 112 | 112 |
 | `Scan` | `scan` | 8192 | 8 | 120 | 120 | 120 | 120 |
 | `Barrier` | `barrier` | - | 32 | 132 | 133 | - | - |
@@ -68,8 +68,8 @@ bcast12=1
 bcast21=1
 bcast22=1
 
-# Allreduce: the limit between small and large messages is 4096 elements
-allreduceSize=4096
+# Allreduce: the limit between small and large messages is 16384 elements
+allreduceSize=16384
 ```
 
 **The file is checked when `MPI.Init` runs**, before the device is started, so a mistake stops the job at
@@ -95,7 +95,8 @@ What is checked is the file, not the circumstances of a call. Some algorithms ha
 to another one if it is not met, without an error, because it depends on the number of processes of each
 call: the `BTe` ones (`Barrier`, `Allgather`, `Allgatherv`, `Allreduce`) need a number of processes that is a
 power of two. For example `Barrier` with algorithm 130 on 3 processes runs the duplex algorithm (131), and `Allgather`
-with 55 on 3 processes runs the non-blocking FT one (50).
+with 55 on 3 processes runs the non-blocking FT one (50). `Allreduce` with 104 runs the duplex one (103) on 8
+processes or more, and the non-blocking FT one (100) on fewer.
 
 ## Which algorithm ran
 
